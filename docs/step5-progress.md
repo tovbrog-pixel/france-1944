@@ -809,3 +809,15 @@ Old engine copy, before the move to the shared engine.
 | France took four engine commits from the Lines of Advance chat on 28 November without meaning to (river crossings, bridgeheads, the hourly encirclement check, orders held through a crossing, gun rationing, help card). My `git pull` in the shared engine clone fetched them and `tools/engine.sh pull` brought them in. The hand-off note said each game takes them when ready. Checks after: regression baselines re-recorded (nine scenarios changed, as that chat's note predicted); command tests pass; Exercise Cumberland on five seeds, Blue wins all five (50-30, 70-10, 60-20, 80-0, 70-10). | Shared engine log, commits 53a73af to 58c78e1; `CHANGES.md`. |
 | My push to the shared engine also overwrote that chat's three change-log entries. Restored in the next commit. | Shared engine commits 7094608 and the one after. |
 | Batch 44 therefore tests three things at once: the calendar holds off, the German-side changes, and the other chat's engine changes. Batch 45 runs the same code with the holds on, to compare with batch 43. | Queued. |
+
+## Saint-Lô, second pass (28 November 2026)
+
+Tov's choices of 28 November: keep the Lines of Advance chat's engine changes; the tutorial is fine as it is; re-test the front line and the mission axis after batches 44 and 45.
+
+| Finding or change | Basis |
+| --- | --- |
+| Finding: 17th SS Panzer Grenadier Division, seven battalions at 91%, stood "Holding at Saint-Lô" on 11 July. The 9th Division assaulted on the night of 11 to 12 July; by 13 July five US divisions held the town and 17th SS was down to three battalions near Caumont. By 15 July ten US divisions stood in or beside the town. | Observed, seed 101, `F44_ZONE=258,88,290,114`. |
+| Finding: 2nd SS Panzer, thirteen battalions at 100%, sat dug in about 8 km away through the fight, and 3rd Parachute 12 km away. Neither moved. | Same trace. |
+| Finding: the Allies first entered Saint-Lô on 21 June, while it was closed to the AI, and lost it again. How is not traced. | Milestone line, same run. |
+| Change: prepared works 10 km round Saint-Lô at 1.3 while the Germans hold it. `F44_OFF=stloworks` removes it. | `forts`. The hedgerow defence north of the town is general history (Blumenson, to verify); 1.3 and 10 km are game settings (inference). |
+| Not changed: the number of US divisions sent at one town, and the idle German divisions beside it. The first is the Allied AI; the second wants a theater counterattack rule for a town under assault, which is new design. | For Tov's decision. |
