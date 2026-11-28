@@ -821,3 +821,25 @@ Tov's choices of 28 November: keep the Lines of Advance chat's engine changes; t
 | Finding: the Allies first entered Saint-Lô on 21 June, while it was closed to the AI, and lost it again. How is not traced. | Milestone line, same run. |
 | Change: prepared works 10 km round Saint-Lô at 1.3 while the Germans hold it. `F44_OFF=stloworks` removes it. | `forts`. The hedgerow defence north of the town is general history (Blumenson, to verify); 1.3 and 10 km are game settings (inference). |
 | Not changed: the number of US divisions sent at one town, and the idle German divisions beside it. The first is the Allied AI; the second wants a theater counterattack rule for a town under assault, which is new design. | For Tov's decision. |
+
+## Batches 44 and 45: who does the stopping (28 November 2026)
+
+Both on the shared engine with the Lines of Advance chat's changes, the August boundary, theater rule 10 and the empty-objective rule from 10 points. Games holding the objective at the end, out of 20, and the median date held from.
+
+| Objective | Historical | 43 holds on, before | 45 holds on | 44 holds off |
+| --- | --- | --- | --- | --- |
+| Le Mans | 08-08 | 20, 08-06 | 20, 08-06 | 20, 08-08 |
+| Orléans | 08-16 | 20, 08-19 | 19, 08-20 | 20, 08-10 |
+| Falaise | 08-17 | 20, 08-15 | 20, 08-15 | 19, 08-09 |
+| Chartres | 08-18 | 20, 08-21 | 20, 08-21 | 20, 08-13 |
+| Paris | 08-25 | 20, 08-23 | 18, 08-23 | 20, 08-24 |
+| Rouen | 08-30 | 6, 08-26 | 16, 08-26 | 16, 08-25 |
+| Median losses, Allied / German | | 138 / 316 | 139 / 367 | 144 / 403 |
+
+| Reading | Basis |
+| --- | --- |
+| With the holds off, Chartres falls on 13 August: five days later than batch 42's 8 August, five days before history. The boundary and the German-side rules account for the gain; they cannot be separated in this batch (inference). | `docs/tests/batch-20261128-2025-44-germans-stop.md`; batch 42. |
+| Orléans (10 August) and Falaise (9 August) did not move. | Same. |
+| Rouen rose from 6 to 16 of 20 with the August boundary, holds on or off. | Batches 43, 44, 45. |
+| Cherbourg, Caen, Saint-Lô, Rennes, Brest and Paris kept their dates on the new engine. | Batches 44 and 45. |
+| Decision carried out: the two August holds are off by default, per Tov ("Germans should do the stopping"). `F44_ON=drive` and `F44_ON=tract` switch them back on. The batch workflow has a new `enable` input for this. | `tools/scenario-overlord.js`; `.github/workflows/ai-batch.yml`. |
