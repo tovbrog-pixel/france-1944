@@ -771,3 +771,13 @@ Old engine copy, before the move to the shared engine.
 | Paris 20 of 20, median 25 August. Cherbourg 26 June. Brest holds in all 20. Rouen 14 of 20. | Same. |
 | Median Allied losses fell from 184 to 133; German 366. | Same; batch 40 summary. |
 | Still early: Chartres 9 August (18), Falaise 10 August (17), Saint-Lô by 7 days, Orléans 12 August (16). | Same. |
+
+## Batch 42: France on the shared engine (28 November 2026)
+
+| Reading | Basis |
+| --- | --- |
+| The shared engine leaves Overlord where batch 41 had it. Cherbourg 26 June, Saint-Lô 11 July, Paris 20 of 20 on 25 August, Brest holds in all 20, Rouen 15 of 20. | `docs/tests/batch-20261128-0537-42-shared-engine.md`; batch 41 summary. |
+| Le Mans and Nantes moved onto their historical dates (8 and 12 August; 11 and 8 August in batch 41). | Same. |
+| Median losses 125 Allied, 339 German (133 and 366 in batch 41). | Same. |
+| France stays on the shared engine. | Decision following from the above. |
+| Still early: Chartres 8 August (18), Falaise 9 August (17), Saint-Lô by 7 days, Orléans 11 August (16). | Batch 42. |
