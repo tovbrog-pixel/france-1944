@@ -2,6 +2,13 @@
 
 Tov Binyamin Brog
 
+## 28 November 2026: theater commander, divisions left without orders (asked for by France 1944)
+
+- **Rule 10:** a division of the theater plan that stands with no order and out of contact for `idleH` hours (6) goes on the reserve list where it stands, so the reserve rules can use it. After a general withdrawal it marches to the fallback line.
+- **Arrivals after the withdrawal** march to the fallback line. Before, they got no order at all.
+- In France 1944 the 363rd Division arrived on 27 July and stood at the map edge for the rest of the game (seed 101).
+- **Checks:** France regression baselines unchanged; command tests pass. Sarn Corridor: the theater module changes nothing unless a scenario has a theater commander.
+
 ## 27 November 2026: France 1944's changes since the merge (France commits 01917bd to 32851bd)
 
 - **Arrivals (fault):** a division forming a road or rail column is no longer landed again at its first beach (`arrivals` skips `F.transit`). Every game with arrivals and strategic moves is affected.

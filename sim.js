@@ -13,7 +13,7 @@ const EXT_KM = .75;   // half a battalion frontage: a unit of bns battalions rea
 // how hard an attack presses: need scales the odds the commander wants; coh is the formation cohesion below which he halts; ret shifts the cohesion at which battalions fall back
 const PRESS = [{ n: 'Probe', need: 1.35, coh: .5, ret: .06 }, { n: 'Deliberate', need: 1, coh: .42, ret: 0 }, { n: 'Determined', need: .75, coh: .32, ret: -.04 }, { n: 'Whatever the cost', need: .5, coh: .22, ret: -.08 }];
 const DOCT = { US: { delay: .9, init: 1, mass: .15, crad: 1.1, n: 'US: fire direction centres mass the guns; combat commands regroup quickly' }, UK: { delay: 1.15, init: .7, mass: .15, crad: 1, n: 'British: deliberate, artillery-heavy set-piece fire plans; slower orders' }, GE: { delay: .8, init: 1.4, mass: .06, crad: 1.1, n: 'German: mission-type orders; fast staff work and junior initiative' }, IT: { delay: 1.25, init: .6, mass: .04, crad: .75, n: 'Italian: few radios; slow orders and a short command reach' } };
-const RETRY = /disorganised|ammunition|fuel/;   // refusals that time cures: the order stands and the commander tries again
+const RETRY = /disorganised|ammunition|fuel|still crossing/;   // refusals that time cures: the order stands and the commander tries again
 const INDEP = { rec: 1, cdo: 1 }, FMISS = { R: 'Reinforcing', GS: 'General support', GSR: 'General support, reinforcing' };
 const AMMO = { ship: .006, shipRefill: .015, inf: .005, arm: .0065, ind: .009, refill: .035, refillArt: .05 }, ATT = { str: 2.4, coh: 1.8 };
 const WXVIS = { clear: 1, cloud: 1, overcast: .9, rain: .75, fog: .45, snow: .65, dust: .35 };
@@ -50,8 +50,12 @@ function createSim(sc, player, seed, opt) {
   S.say = say;
   const aiF = F => S.ai[F.s] || !!F.staff;
   const AIRB = /Parachute|Airborne|Airlanding|Glider|Fallschirm/;   // airborne troops are meant to hold where they land until relieved   // formations run by a staff: the AI side, and any the player hands to his staff
-  const nearTown = (x, y) => { let b = null, bd = 1e9; for (const t of map.towns) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; b = t; } } return b ? (bd < 1.2 ? b.name : (bd < 6 ? 'near ' + b.name : 'grid ' + Math.round(x) + '-' + Math.round(y))) : ''; };
-  S.nearTown = nearTown;
+  // nearTown gives a phrase that reads after a verb (at Harlan, near Harlan, at grid 24-15); townName gives the place alone, for 'toward', 'from' and 'open to'.
+  // Before, a point inside a town gave the bare name, so reports read 'caught 1st Tank Bn in the flank Cedar Grove'.
+  const townAt = (x, y) => { let b = null, bd = 1e9; for (const t of map.towns) { const d = Math.hypot(t.x - x, t.y - y); if (d < bd) { bd = d; b = t; } } return { b, bd }; };
+  const nearTown = (x, y) => { const { b, bd } = townAt(x, y); return b && bd < 1.2 ? 'at ' + b.name : b && bd < 6 ? 'near ' + b.name : 'at grid ' + Math.round(x) + '-' + Math.round(y); };
+  const townName = (x, y) => { const { b, bd } = townAt(x, y); return b && bd < 6 ? b.name : 'grid ' + Math.round(x) + '-' + Math.round(y); };
+  S.nearTown = nearTown; S.townName = townName;
 
   function alive(F) { return F.subs.filter(u => u.active && !u.dead); }
   function field(F) { return F.subs.filter(u => u.active && !u.dead && !u.det && !u.fm); }
@@ -170,7 +174,9 @@ function createSim(sc, player, seed, opt) {
     return out;
   };
   S.issueOrder = function (F, path, line, opt) {
+    releaseBridgehead(F);
     opt = opt || {}; if (F.s === player) { const L = line && line.length ? line : path; if (L && L.length) { let mx = 0, my = 0; for (const q of L) { mx += q[0]; my += q[1]; } mx /= L.length; my /= L.length; if (S.haltBlock(F, mx, my)) { say(F, sc.halt.why, 2); F.status = 'Held at the army group boundary'; return 'halt'; } } }
+    if (!opt.free) { F.clrV = null; F.clrTry = 0; }   // a new order from the player starts the town-clearing reports afresh
     const pend = F.order && F.order.st === 'pending', prev = F.order && F.order.st === 'active' && F.order.L > 1, pendLeft = pend ? Math.max(0, F.order.t0 - S.t) : 0;
     const O = mkOrder(F, path, line); let delay = 0; O.then = THEN[opt.then] ? opt.then : null; O.forH = opt.forH > 0 ? +opt.forH : 0; O.ext = opt.ext || 0; O.own = !!opt.own; O.stretch = !!opt.stretch; O.byCmd = !!opt.byCmd; O.press = opt.press >= 0 && opt.press <= 3 ? opt.press | 0 : 1;
     if (!S.planning && !opt.free) { delay = (25 + 70 * (1 - F.cmd.sk)) * (DOCT[F.nat] || DOCT.US).delay * (prev ? 1.6 : 1) * (F.s === player ? DF.delay : 1) * (1 + (rnd() - .3) * .25 * VR); if (prev) { F.dis = Math.min(1, F.dis + .15); for (const u of alive(F)) u.coh = Math.max(.15, u.coh - .08); } if (F.post === 'reserve') delay *= .5; else if (F.post === 'dig') delay += 20; }
@@ -185,7 +191,7 @@ function createSim(sc, player, seed, opt) {
   S.detach = function (F, idx, x, y) {
     const us = idx.map(i => F.subs[i]).filter(u => u && u.active && !u.dead && u.cls !== 'hq' && u.mv !== 'ship'); let k = 0;
     for (const u of us) { const a = k++ * 2.4, r = us.length > 1 ? .35 : 0, p = map.snap(u.mvi, x + Math.cos(a) * r, y + Math.sin(a) * r, 5); if (!p) continue; u.det = { x: p[0], y: p[1] }; if (u.k.aa) u.aaRole = true; u.slot = null; u.goal = [p[0], p[1]]; u.needPath = true; u.noPath = false; u.path = null; u.assault = false; if (u.state === 'retreat') u.state = 'ok'; }
-    if (us.length) say(F, us.length === 1 ? us[0].n + ' detached to hold ' + nearTown(x, y).replace('near ', '') + '.' : us.length + ' battalions detached to hold ' + nearTown(x, y).replace('near ', '') + '.', 1);
+    if (us.length) say(F, us.length === 1 ? us[0].n + ' detached to hold ' + townName(x, y) + '.' : us.length + ' battalions detached to hold ' + townName(x, y) + '.', 1);
     return us.length;
   };
   S.rejoin = function (F, idx) { let n = 0; for (const i of idx) { const u = F.subs[i]; if (u && u.det) { u.det = null; u.slot = null; u.goal = null; u.path = null; n++; } } if (n) say(F, n + (n === 1 ? ' battalion rejoins' : ' battalions rejoin') + ' the formation.', 0); return n; };
@@ -256,8 +262,11 @@ function createSim(sc, player, seed, opt) {
     else { const u = mkSub(F, it.k, it.n, it.size || 1, it.x, it.y); const p = u.mv === 'ship' ? [it.x, it.y] : (map.snap(u.mvi, it.x, it.y, 6) || [it.x, it.y]); u.x = p[0]; u.y = p[1]; u.active = true; u.pool = it; it.sub = u; F.subs.push(u); F.stock += u.size * 2 * (F.cap > 0 ? F.stock / F.cap : 1); F.cap += u.size * 2; }   /* a battalion from the pool brings its own load at the division's present level: attaching it raised the division's capacity alone, so the supply bar fell with the clock stopped (fix A5) */
     it.F = F; it.sub.fm = null; it.sub.fmT = 0; if (F.order) F.order.slots = null; if (it.sub.cls === 'eng') F.needEng = false; return true;
   };
+  // a formation whose only fighting battalions hold a bridgehead takes them back for a new order; before, every order was refused for want of fighting units
+  function releaseBridgehead(F) { if (leads(F).length) return; let n = 0, xn = ''; for (const X of S.xings) if (X.F === F && !X.q.length) for (const u of X.landed) if (u.active && !u.dead && u.det) { u.det = null; u.slot = null; u.goal = null; u.path = null; u.needPath = true; u.xs = null; n++; xn = X.n; } if (n) say(F, (n === 1 ? 'The battalion' : 'The ' + n + ' battalions') + ' holding the bridgehead over the ' + xn + (n === 1 ? ' comes' : ' come') + ' back under command for the new order.', 1); }
   function canComply(F, O) {
-    const A = field(F), L = leads(F); if (!L.length) return 'no fighting units left';
+    releaseBridgehead(F);   // an order that waited for the crossing goes out with the battalions now across
+    const A = field(F), L = leads(F); if (!L.length) { const X = S.xings.find(X => X.F === F && !X.done && X.q.length); return X ? 'the battalions are still crossing the ' + X.n : 'no fighting units left'; }
     const hard = F.cmd.ag < .82;
     if (hard && S.cohesion(F) < .3) return 'the formation is disorganised and must rally first';
     if (hard && S.strength(F) < .28) return 'the formation is combat ineffective';
@@ -388,7 +397,7 @@ function createSim(sc, player, seed, opt) {
     const f = polyAt(O.path, Math.min(O.L, O.prog + 2)); const b = nearBridge(f.x, f.y, O);
     if (!b) { if ((aiF(F) || O.byCmd) && S.t > (F.xTryT || 0)) { F.xTryT = S.t + 360; const X = S.cross(F, f.x, f.y); if (X && typeof X === 'object') { F.status = 'Assault crossing'; O.bestT = S.t; return; } }   // the staff puts the battalions over in boats
       if (S.t > F.msgT) { const m = polyAt(O.line, polyLen(O.line) / 2), n = Math.max(1, Math.ceil(Math.hypot(m.x - F.cx, m.y - F.cy) / .4)); let riv = false; for (let k = 0; k <= n && !riv; k++) riv = map.t[map.idx(F.cx + (m.x - F.cx) * k / n, F.cy + (m.y - F.cy) * k / n)] === T.RIVER;   // say what bars the way (fix A6)
-        say(F, 'No route forward from ' + nearTown(F.cx, F.cy) + (riv ? ': the river bars the way and no bridge on our route is open. Draw the line over a bridge we hold, or order an assault crossing.' : ': no passable road or ground leads to the objective.'), 2); F.msgT = S.t + 720; } O.bestT = S.t; F.status = 'Halted: no route'; return; }
+        say(F, 'No route forward from ' + townName(F.cx, F.cy) + (riv ? ': the river bars the way and no bridge on our route is open. Draw the line over a bridge we hold, or order an assault crossing.' : ': no passable road or ground leads to the objective.'), 2); F.msgT = S.t + 720; } O.bestT = S.t; F.status = 'Halted: no route'; return; }
     const eng = field(F).find(u => u.cls === 'eng');
     if (!eng && (aiF(F) || O.byCmd) && S.t > (F.xTryT || 0)) { F.xTryT = S.t + 360; const X = S.cross(F, b.x, b.y); if (X && typeof X === 'object') { F.status = 'Assault crossing'; O.bestT = S.t; return; } }   // no engineers: the staff tries the boats
     if (!eng) { F.needEng = true; F.status = 'Halted: ' + b.name + ' is down'; if (S.t > F.msgT) { say(F, 'The ' + b.name + ' is down. We need engineers attached to bridge it.', 2, b.x, b.y); F.msgT = S.t + 720; } return; }
@@ -414,15 +423,15 @@ function createSim(sc, player, seed, opt) {
         else { const P = O.path, a = P[Math.max(0, P.length - 2)], b = P[P.length - 1]; let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy); if (l < .3) { const r = rearDir(F, O); dx = -r[0]; dy = -r[1]; } else { dx /= l; dy /= l; }
           const reach = 4 + 8 * F.cmd.ag; let tx = clamp(F.cx + dx * reach, 1.5, map.w - 1.5), ty = clamp(F.cy + dy * reach, 1.5, map.h - 1.5), tn = null; { const rr = sc.sides[F.s].rear || [0, 0]; for (const v of S.vp) if (v.own !== F.s) { const vx = v.x - F.cx, vy = v.y - F.cy, d = Math.hypot(vx, vy); const near = v.own === 1 - F.s && d < 10;   // an enemy-held objective close by counts whatever its direction
             if (d > 1.5 && d < 20 && (near || ((vx * dx + vy * dy) / d > -.3 && -(vx * rr[0] + vy * rr[1]) / d > -.3)) && (!tn || d < tn.d)) tn = { d, v }; } } if (tn) { tx = tn.v.x; ty = tn.v.y; } else { tx = clamp(tx, 3, map.w - 3); ty = clamp(ty, 3, map.h - 3); }
-          if (Math.hypot(tx - F.cx, ty - F.cy) > 2 && autoOrder(F, tx, ty, false, { free: true, then: 'exploit', forH: O.forH, ext: O.ext + 1 })) { say(F, 'The way is open. Exploiting ' + (tn ? 'toward ' + tn.v.n : 'beyond ' + where.replace('near ', '')) + '.', 1); return true; } O.then = 'hold'; say(F, 'Exploitation ends ' + where + ': ' + (tn ? 'no route toward ' + tn.v.n : 'no objective left within reach') + '. Holding.', 1); } } }
+          if (Math.hypot(tx - F.cx, ty - F.cy) > 2 && autoOrder(F, tx, ty, false, { free: true, then: 'exploit', forH: O.forH, ext: O.ext + 1 })) { say(F, 'The way is open. Exploiting ' + (tn ? 'toward ' + tn.v.n : 'beyond ' + townName(F.cx, F.cy)) + '.', 1); return true; } O.then = 'hold'; say(F, 'Exploitation ends ' + where + ': ' + (tn ? 'no route toward ' + tn.v.n : 'no objective left within reach') + '. Holding.', 1); } } }
     // sent to a town that is still in enemy hands: clear it, or say why not
     if (th === 'hold' && !aiF(F) && !O.own && S.t - O.doneT > 60 && S.t >= (F.clrT || 0) && O.path && O.path.length) {
       const end = O.path[O.path.length - 1]; let tv = null;
       for (const v of S.vp) if (v.own !== F.s && Math.hypot(v.x - end[0], v.y - end[1]) < 2 && Math.hypot(v.x - F.cx, v.y - F.cy) < 4) { tv = v; break; }
-      if (tv) { F.clrT = S.t + 180; let ep = 0, mine = 0; for (const e of en) if (Math.hypot(e.x - tv.x, e.y - tv.y) < 1.5) ep += pow(e); for (const u of L) mine += pow(u);
+      if (tv) { F.clrT = S.t + 180; const first = F.clrV !== tv || S.t > (F.clrMsgT || 0); F.clrV = tv; let ep = 0, mine = 0; for (const e of en) if (Math.hypot(e.x - tv.x, e.y - tv.y) < 1.5) ep += pow(e); for (const u of L) mine += pow(u);
         const why = low ? 'supply is short' : F.isolated ? 'we are cut off' : str < .5 ? 'the formation is too weak' : coh < .5 ? 'the battalions need to reorganise' : ep > mine * 1.2 ? 'the garrison is too strong for us alone' : null;
-        if (!why && autoOrder(F, tv.x, tv.y, false, { free: true, then: 'hold' })) { say(F, tv.n + ' is still in enemy hands. Moving in to clear the town.', 1, tv.x, tv.y); return true; }
-        say(F, tv.n + ' is still in enemy hands' + (why ? ', and ' + why : '') + '. Holding outside the town.', 2, tv.x, tv.y); } }
+        if (!why && autoOrder(F, tv.x, tv.y, false, { free: true, then: 'hold' })) { if (first) { F.clrMsgT = S.t + 720; say(F, tv.n + ' is still in enemy hands. Moving in to clear the town' + (F.clrTry ? ' again' : '') + '.', 1, tv.x, tv.y); } F.clrTry = 1; return true; }   // the commander keeps going back in every three hours; the report comes once in twelve hours (before, every attempt)
+        if (first) { F.clrMsgT = S.t + 720; say(F, tv.n + ' is still in enemy hands' + (why ? ', and ' + why : '') + '. Holding outside the town.', 2, tv.x, tv.y); } } }   // once in twelve hours (before, every three)
     // an aggressive commander told to hold may still take an opening he sees
     if (!aiF(F) && (th === 'hold' || th === 'dig' || th === 'reserve') && F.cmd.ag >= .75 && S.t >= (F.initT || 0) && S.t - O.doneT > 45 && str > .6 && coh > .6 && F.stock > F.cap * .5 && !F.isolated) {
       let tx = null, ty = null, what = null; if (shaken >= 2 && !formed) { tx = sx / shaken; ty = sy / shaken; what = 'the enemy in front of us is breaking'; }
@@ -453,11 +462,11 @@ function createSim(sc, player, seed, opt) {
     if (!O) { F.status = contact ? 'Engaged, no orders' : 'Awaiting orders'; if (under > 1 && en.length) reqCAS(F, en[0]); return; }
     // a refusal that time cures (disorganised, out of ammunition or fuel) keeps the order standing: the commander tries again each hour
     // and moves off once he can (Sarn Corridor play: the player's divisions stood refused for days, about six at any hour)
-    if (O.st === 'refused') { if (RETRY.test(O.why) && S.t - (O.refT || O.t0) >= 60) { O.st = 'pending'; O.t0 = S.t; } else { F.status = (RETRY.test(O.why) ? 'Rallying before moving off: ' : 'Refused: ') + O.why; return; } }
+    if (O.st === 'refused') { if (RETRY.test(O.why) && S.t - (O.refT || O.t0) >= (/still crossing/.test(O.why) ? 10 : 60)) { O.st = 'pending'; O.t0 = S.t; } else { F.status = (RETRY.test(O.why) ? 'Rallying before moving off: ' : 'Refused: ') + O.why; return; } }
     if (O.st === 'pending') {
       if (S.t < O.t0) { F.status = 'Preparing orders (' + Math.ceil(O.t0 - S.t) + ' min)'; return; }
       const why = canComply(F, O); if (why) { const again = O.why === why; O.st = 'refused'; O.why = why; O.refT = S.t; if (!again) say(F, RETRY.test(why) ? 'Cannot move off yet: ' + why + '. The order stands; we move once we can.' : 'Cannot comply: ' + why + '.', 2); F.status = (RETRY.test(why) ? 'Rallying before moving off: ' : 'Refused: ') + why; return; }
-      O.st = 'active'; O.prog = clamp(polyProj(O.path, F.cx, F.cy), 0, O.L); O.best = O.prog; O.bestT = S.t; if (O.L > 2) say(F, 'Moving out toward ' + nearTown(O.path[O.path.length - 1][0], O.path[O.path.length - 1][1]).replace('near ', '') + '.', 0);
+      O.st = 'active'; O.prog = clamp(polyProj(O.path, F.cx, F.cy), 0, O.L); O.best = O.prog; O.bestT = S.t; if (O.L > 2) say(F, 'Moving out toward ' + townName(O.path[O.path.length - 1][0], O.path[O.path.length - 1][1]) + '.', 0);
     }
     for (const u of L) u.assault = F.assaultT > S.t && u.coh > .4;
     let slots;
@@ -499,6 +508,8 @@ function createSim(sc, player, seed, opt) {
     if (u.mv === 'ship' || u.state === 'retreat') return; const F = u.f; let dx, dy;
     // a fortress garrison has no rear: a shaken unit goes back to the middle of the fortress, and one already there stands
     if (F.fortress && F.order && F.order.line) { const L = F.order.line; let mx = (L[0][0] + L[L.length - 1][0]) / 2, my = (L[0][1] + L[L.length - 1][1]) / 2; if (S.fortz) for (const q of S.fortz) if (q.s === u.s && Math.hypot(u.x - q.x, u.y - q.y) <= q.r * 1.5) { mx = q.x; my = q.y; break; }   /* inside prepared works the middle is the works' centre: a unit on an outer line falls back on the port */ if (Math.hypot(mx - u.x, my - u.y) < 1.5) return; const q = map.snap(u.mvi, mx, my, 3); if (!q) return; u.state = 'retreat'; u.goal = q; u.needPath = true; u.assault = false; u.path = null; return; }
+    // a battalion across a river with no bridge behind it falls back on its landing; before, it set off for the rear and could march round through the enemy to another crossing
+    for (const X of S.xings) if (X.s === u.s && X.landed.includes(u) && !(X.bridge && X.bridge.intact) && (u.x - X.mid[0]) * X.nx + (u.y - X.mid[1]) * X.ny > 0) { if (Math.hypot(X.land[0] - u.x, X.land[1] - u.y) < 1.2) return; const q = map.snap(u.mvi, X.land[0], X.land[1], 3); if (!q) return; u.state = 'retreat'; u.goal = q; u.needPath = true; u.assault = false; u.path = null; return; }
     if (u.ne) { dx = u.x - u.ne.x; dy = u.y - u.ne.y; } else { dx = sc.sides[u.s].rear[0]; dy = sc.sides[u.s].rear[1]; }
     if (F.hq && F.hq !== u && !F.hq.dead) { dx += (F.hq.x - u.x) * .5; dy += (F.hq.y - u.y) * .5; }
     if (!u.det) { const rx = F.hq && F.hq !== u && !F.hq.dead && F.hq.active ? F.hq.x : F.cx, ry = F.hq && F.hq !== u && !F.hq.dead && F.hq.active ? F.hq.y : F.cy, rd = Math.hypot(rx - u.x, ry - u.y); if (rd > 5) { dx = (rx - u.x) / rd; dy = (ry - u.y) / rd; } }
@@ -605,7 +616,8 @@ function createSim(sc, player, seed, opt) {
       // surrender is a state that has to last: shattered, cut off, out of ammunition, heavily outnumbered close by and with no friends near, for two hours
       if ((u.coh < .08 || u.mor < .14) && u.f.isolated && u.ned < 1) { if (u.surT == null) u.surT = now; } else u.surT = null;
       let sur = false; if (u.surT != null && now - u.surT >= 120 && u.ammo < .1) { const own = powNear(u.s, u.x, u.y, 2), en = powNear(1 - u.s, u.x, u.y, 2); if (en >= 3 * Math.max(own, .05) && !S.subs.some(w => w.s === u.s && w.active && !w.dead && !w.f.isolated && w.cls !== 'hq' && w.mv !== 'ship' && Math.hypot(w.x - u.x, w.y - u.y) < 5)) sur = true; }
-      if (u.str < .12 || sur) { u.dead = true; u.active = true; S.ev.push({ k: 'dead', u }); say(u.f, u.n + (u.str < .12 ? ' has been destroyed ' : ' has surrendered ') + nearTown(u.x, u.y) + '.', 2, u.x, u.y); if (u.pool) u.pool.sub = null; continue; }
+      const whole = u.str + (u.ashore && u.xs != null ? u.xrest || 0 : 0);   // a battalion part-way across still has men waiting on the near bank
+      if (whole < .12 || sur) { u.dead = true; u.active = true; S.ev.push({ k: 'dead', u }); say(u.f, u.n + (whole < .12 ? ' has been destroyed ' : ' has surrendered ') + nearTown(u.x, u.y) + '.', 2, u.x, u.y); if (u.pool) u.pool.sub = null; continue; }
       if (!u.broken && u.mor < .25 && u.ned < 2.5 && u.mv !== 'ship' && u.cls !== 'hq') { u.broken = true; u.state = 'ok'; startRetreat(u, 5); for (const w of S.subs) if (w !== u && w.s === u.s && w.active && !w.dead) { const d = Math.hypot(w.x - u.x, w.y - u.y); if (d < 2) w.mor = Math.max(0, w.mor - .05 * (1 - d / 2)); } if (S.t > (u.f.brkMsgT || 0)) { u.f.brkMsgT = S.t + 60; say(u.f, u.n + ' has broken and is running for the rear ' + nearTown(u.x, u.y) + '.', 2, u.x, u.y); } }
       else if (u.broken && u.mor > .38 && now - u.hitT > 30) { u.broken = false; if (u.state === 'retreat' && !u.goal) u.state = 'ok'; say(u.f, u.n + ' has rallied.', 1, u.x, u.y); }
       else if (u.broken && u.state !== 'retreat' && u.ned < 2.5) startRetreat(u, 5);
@@ -639,14 +651,14 @@ function createSim(sc, player, seed, opt) {
   // A battalion standing in a line keeps the line's facing; one on the move faces the way it goes.
   function flankArm(u, e) { const ek = e.k; if (ek.side == null) return ek.arm; const f = e.face && !e.moving ? e.face : [e.hx, e.hy], dx = u.x - e.x, dy = u.y - e.y, l = Math.hypot(dx, dy) || 1, hl = Math.hypot(f[0], f[1]) || 1, c = (dx * f[0] + dy * f[1]) / (l * hl), w = clamp(c / .5, 0, 1); return ek.side + (ek.arm - ek.side) * w; }
   // fire discipline: a formation short of ammunition rations its fire. Auto rations by stock (full above half, three-quarters above a quarter, half below, a quarter when cut off); Free fires at full rate; Conserve at half
-  function fireRate(F) { if (!F || F.fireD === 'free') return 1; if (F.fireD === 'conserve') return F.isolated ? .25 : .5; if (F.isolated) return .25; const f = F.cap > 0 ? F.stock / F.cap : 1; return f > .5 ? 1 : f > .25 ? .75 : .5; }
+  function fireRate(F) { if (!F || F.fireD === 'free') return 1; const f = F.cap > 0 ? F.stock / F.cap : 1, low = F.isolated && f < .55; if (F.fireD === 'conserve') return low ? .25 : .5; if (low) return .25; if (F.isolated) return .75; return f > .5 ? 1 : f > .25 ? .75 : .5; }   // an encircled formation rations its fire, hard once its stocks fall below 55 percent (before the hourly route check, a formation was only found encircled at that level, so 25 percent applied at once)
   S.fireRate = fireRate;
   S.setFireD = function (F, v) { if (!F || ['auto', 'free', 'conserve'].indexOf(v) < 0) return false; F.fireD = v === 'auto' ? null : v; return true; };
   function fireAt(u, e, d) {
     const k = u.k, ek = e.k, ind = k.ir > 0;
     const eff = (.4 + .6 * u.coh) * (1 - .35 * Math.max(0, (u.fat || 0) - .4) / .6) * (u.ammo > .05 ? 1 : .25) * (u.moving ? .6 : 1) * u.xp * (S.night && !ind ? .6 : 1) * u.str * u.size / (k.size) * (1 - .5 * u.f.dis) * (u.oc ? .85 : 1) * (u.aaRole && u.k.aa && d > .8 ? .35 : 1);
     const cov = COVER[e.tc] * (1 - .6 * e.ent) * (e.f.post === 'rest' ? 1.25 : 1) * (e.moving ? 1.3 : 1) * (e.moving && e.coh < .6 && !ind ? 1.6 : 1), close = !ind && d < .45 ? ((k.cls === 'arm' || k.cls === 'mech') && ek.arm < 20 && COVER[e.tc] >= 1 ? 5 : 3) : 1;
-    const fd = fireRate(u.f); let soft = k.sa * eff * cov * close * (.6 + .4 * fd), hard = 0;
+    const fd = fireRate(u.f) * (ind && u.mv !== 'ship' && u.f.fireD !== 'free' && u.ammo < .1 ? .5 : 1); let soft = k.sa * eff * cov * close * (.6 + .4 * fd), hard = 0;   // a battery short of shells spaces its fire (before, it fired each refill the moment it arrived)
     if (ind) { if (u.mv === 'ship' && d > 12) soft *= .55; soft *= (1 + Math.min(.6, (DOCT[u.f.nat] || DOCT.US).mass * Math.max(0, e.artN - 1))) * .85 * (S.t - e.seenT < 3 ? 1 : .6) * (1 - .45 * e.ent) * (e.ned > 1.6 ? .35 : 1); if (ek.arm > 20) soft *= .22; else if (ek.arm > 0) soft *= .6; }
     else {
       if (ek.arm > 20) soft *= .08; else if (ek.arm > 0) soft *= .45;
@@ -723,7 +735,7 @@ function createSim(sc, player, seed, opt) {
         if (!ok) { const X = S.xings.find(X => X.s === F.s && X.landed.includes(u)); if (X && X.boats.st === 'site' && X.boats.n > 0) ok = 'boats'; }   // boats still at the crossing keep a lodgement fed
         if (!ok && S.src[F.s].some(q => !q.captured && !q.air && !q.booty && S.t >= q.t * 60 && Math.hypot(q.x - u.x, q.y - u.y) < 3)) ok = 'beach';   // a battalion within 3 km of its own beach or port is fed over it
         if (!ok) { if (!u.cut) u.cutT = S.t; } u.cut = !ok; u.boatFed = ok === 'boats';
-        if (u.cut) { cutN++; if (!u.cutRep && S.t - u.cutT >= 60 && S.t > (F.cutMsgT || 0)) { u.cutRep = true; F.cutMsgT = S.t + 120; say(F, u.n + ' is cut off from headquarters ' + nearTown(u.x, u.y) + '. It has only what it carries.', 2, u.x, u.y); } } else u.cutRep = false; }
+        if (u.cut) { cutN++; if (!u.cutRep && S.t - u.cutT >= 60 && S.t > (F.cutMsgT || 0) && S.t > (u.cutMsgT || 0)) { u.cutRep = true; F.cutMsgT = S.t + 120; u.cutMsgT = S.t + 360;   /* once in six hours for each battalion: before, a link that came and went reported the same battalion again */ say(F, u.n + ' is cut off from headquarters ' + nearTown(u.x, u.y) + '. It has only what it carries.', 2, u.x, u.y); } } else u.cutRep = false; }
       F.cutN = cutN; }
     // rations and water, drawn every day whether the formation fights or not; double in the desert
     for (const F of S.forms) if (F.active && !F.dead) { let n = 0; for (const u of F.subs) if (u.active && !u.dead && u.mv !== 'ship' && !u.cut) n += u.size; F.stock = Math.max(0, F.stock - n * RATION * (S.desert ? 1.5 : 1) / 144); }
@@ -732,7 +744,7 @@ function createSim(sc, player, seed, opt) {
     (sc.ports || []).forEach((P, i) => { const st = S.portSt[i] || (S.portSt[i] = {}), v = S.vp.find(v => v.n === P.vp); if (!v || st.open) return; if (v.own !== P.s) { st.heldT = null; return; } if (st.heldT == null) st.heldT = S.t; if (S.t - st.heldT >= P.clear * 60) { st.open = true; S.src[P.s].push({ s: P.s, n: P.n, x: P.x, y: P.y, stock: 0, cap: P.stock, rate: P.rate * dfS(P.s).sup, t: 0, captured: false, dropT: 360, known: [1, 1] }); say(P.s, P.n + ' is cleared and open. Supply columns can draw from it now.', 1, P.x, P.y); } });
     for (let s = 0; s < 2; s++) for (const src of S.src[s].slice()) {
       if (S.t < src.t * 60) continue;
-      let en = false, fr = false; for (const u of S.subs) if (u.active && !u.dead && u.cls !== 'hq' && Math.hypot(u.x - src.x, u.y - src.y) < 1) { if (u.s === s) fr = true; else en = true; }
+      let en = false, fr = false; for (const u of S.subs) if (u.active && !u.dead && u.cls !== 'hq' && Math.hypot(u.x - src.x, u.y - src.y) < 1.2) {   /* 1.2 km, the distance that takes an objective: at 1 km a battalion could take the town beside a depot and leave the depot working for the enemy */ if (u.s === s) fr = true; else en = true; }
       if (en && !fr && !src.captured) { src.captured = true; const loot = src.stock * BOOTY; src.stock = 0; say(s, src.n + ' has been overrun by the enemy.', 2, src.x, src.y); if (loot >= 1 && !src.air) { S.src[1 - s].push({ s: 1 - s, n: 'Captured stores (' + src.n + ')', x: src.x, y: src.y, stock: loot, cap: loot, rate: 0, t: 0, captured: false, dropT: 0, booty: true, known: [1, 1] }); say(1 - s, 'We have captured ' + src.n + ' with ' + Math.round(loot) + ' loads of usable stores.', 2, src.x, src.y); } } else if (fr && !en && src.captured) src.captured = false;
       for (const u of S.subs) if (u.s !== s && u.active && !u.dead && Math.hypot(u.x - src.x, u.y - src.y) < 5) { (src.known || (src.known = [0, 0]))[1 - s] = 1; break; }
       if (src.captured) continue;
@@ -742,6 +754,14 @@ function createSim(sc, player, seed, opt) {
     }
     for (const u of S.subs) if (u.mv === 'ship' && u.active && !u.dead) u.ammo = Math.min(1, u.ammo + AMMO.shipRefill);
     for (const F of S.forms) if (F.active && !F.dead) { const starve = F.isolated && F.stock < F.cap * .15; for (const u of F.subs) if (u.active && !u.dead && u.cls !== 'hq' && u.mv !== 'ship' && (F.isolated || (u.cut && u.ammo < .3))) { if (!starve && (AIRB.test(F.n) || F.xp >= 1.15) && F.isoT != null && S.t - F.isoT < 2880) continue; hurt(u, starve ? .0003 : .00007, 'iso'); if (starve) u.coh = Math.max(0, u.coh - .004); } }   // sick and wounded who cannot be evacuated: about 1% a day while stocks last, 4% when starving; airborne and veteran troops hold the first two days
+    // every hour each formation learns whether a supply road still reaches it. Before, it found out only when its stocks fell low enough to send for a convoy (55 percent),
+    // so a well-stocked garrison could stand encircled for a day without the cut-off rules touching it. Two hours in a row with no road make it isolated.
+    if (S.t >= (S.isoChkT || 0)) { S.isoChkT = S.t + 60;
+      for (const F of S.forms) { if (!F.active || F.dead) continue; const hq = F.hq && !F.hq.dead ? F.hq : null, hx = hq ? hq.x : F.cx, hy = hq ? hq.y : F.cy;
+        const list = S.src[F.s].filter(q => !q.captured && q.stock >= 1 && S.t >= q.t * 60); if (!list.length) continue;
+        const road = list.some(q => Math.hypot(q.x - hx, q.y - hy) < 3 || map.canRoute(1, q.x, q.y, hx, hy, { block: S.zoc[F.s], grad: 3, comp: colComp(F.s) }));
+        if (road) { F.isoH = 0; if (F.isolated && F.isoBy === 'h') { F.isolated = false; F.isoBy = null; F.isoN = 0; if (F.isoRep) say(F, 'A supply road is open to us again.', 1); F.isoRep = false; } }
+        else if ((F.isoH = (F.isoH || 0) + 1) >= 2 && !F.isolated) { F.isolated = true; F.isoBy = 'h'; F.isoN = 2; if (!F.isoRep || S.t > F.isoMsgT) { F.isoRep = true; F.isoMsgT = S.t + 1440; say(F, 'We are cut off. No supply route is open to ' + townName(hx, hy) + '.', 2); } } } }
     for (const F of S.forms) {
       if (!F.active || F.dead) continue; const hq = F.hq && !F.hq.dead ? F.hq : null, hx = hq ? hq.x : F.cx, hy = hq ? hq.y : F.cy;
       for (const u of F.subs) if (u.active && !u.dead && !u.cut && Math.hypot(u.x - hx, u.y - hy) < (u.fm ? 20 : 9)) {
@@ -757,7 +777,7 @@ function createSim(sc, player, seed, opt) {
             if (rm >= 1) F.offMsgR = null; else if (S.t > (F.offMsgT || 0) && (F.offMsgR == null || rm < F.offMsgR - .1)) { F.offMsgT = S.t + 720; F.offMsgR = rm; say(F, 'Supply columns must drive ' + Math.round(off) + ' km off the road to reach us. Loads are down to ' + Math.round(rm * 100) + ' percent.', 1); }
             const load = Math.min(q.stock, F.cap - F.stock, 10 * rm * (pr > 0 ? 1.3 : pr < 0 ? .7 : 1)); q.stock -= load; F.supPath = p; const c = { id: S.nid++, s: F.s, F, src: q, path: p, pi: 1, x: p[0][0], y: p[0][1], hx: 1, hy: 0, load, load0: load, st: 'out', dead: false, trail: [] }; S.convoys.push(c); F.convoy = c; sent = true; break; } }
         F.convT = S.t + (sent ? 20 : 60);
-        if (!sent) { F.isoN = (F.isoN || 0) + 1; if (F.isoN >= 2 && (!F.isoRep || S.t > F.isoMsgT)) { F.isoRep = true; F.isoMsgT = S.t + 1440; say(F, list.length ? 'We are cut off. No supply route is open to ' + nearTown(hx, hy) + '.' : 'No supplies available at any depot.', 2); } F.isolated = F.isoN >= 2; } else { if (F.isoRep) say(F, 'A supply road is open to us again.', 1); F.isolated = false; F.isoN = 0; F.isoRep = false; }   // one failed attempt may be the fighting on the road; the second makes it isolation
+        if (!sent) { F.isoN = (F.isoN || 0) + 1; if (F.isoN >= 2 && (!F.isoRep || S.t > F.isoMsgT)) { F.isoRep = true; F.isoMsgT = S.t + 1440; say(F, list.length ? 'We are cut off. No supply route is open to ' + townName(hx, hy) + '.' : 'No supplies available at any depot.', 2); } F.isolated = F.isoN >= 2; } else { if (F.isoRep) say(F, 'A supply road is open to us again.', 1); F.isolated = false; F.isoBy = null; F.isoN = 0; F.isoH = 0; F.isoRep = false; }   // one failed attempt may be the fighting on the road; the second makes it isolation
       }
     }
     for (const c of S.convoys) if (!c.dead) for (const e of S.subs) if (e.s !== c.s && e.active && !e.dead && e.cls !== 'hq' && Math.hypot(e.x - c.x, e.y - c.y) < .9) { killConvoy(c, 'ambushed'); break; }
@@ -1155,9 +1175,11 @@ function createSim(sc, player, seed, opt) {
     let open = haul(a, X, L.near[0], L.near[1]); if (!open) { a.site = X; X.rehaulT = S.t + 60; }   // no road yet: the staff keeps trying every hour
     const nSet = Math.ceil(L.w * 3.28 / SETFT); for (let i = 0; i < nSet; i++) { const b = freeAsset(F.s, 'bridge', L.near[0], L.near[1]); if (!b) break; if (!haul(b, X, L.near[0], L.near[1])) b.site = X; X.sets.push(b); }
     let k = 0; for (const u of lift) { const ang = k++ * 2.1, r = .25; u.det = { x: L.asm[0] + Math.cos(ang) * r, y: L.asm[1] + Math.sin(ang) * r }; u.xs = X.id; u.xc = 0; u.goal = null; u.slot = null; u.path = null; u.needPath = true; u.noPath = false; }
-    for (const u of F.subs) if (u.active && !u.dead && !u.det && u.cls === 'eng') { const q = map.snap(u.mvi, L.asm[0] - L.ny * .4, L.asm[1] + L.nx * .4, 4) || L.asm; u.det = { x: q[0], y: q[1] }; u.goal = null; u.slot = null; u.path = null; u.needPath = true; u.noPath = false; }   // the engineers go to the bank to work the boats and the bridge
+    for (const u of F.subs) if (u.active && !u.dead && !u.det && u.cls === 'eng') engToBank(X, u);   // the engineers go to the bank to work the boats and the bridge
     S.xings.push(X); say(F, 'Assault crossing of the ' + X.n + ' ordered. The battalions assemble on the near bank' + (open ? ' and ' + a.nm + ' are on the way.' : ', but no road is open yet to bring up ' + a.nm + '.'), open ? 1 : 2, L.mid[0], L.mid[1]); return X;
   };
+  // engineers go to the near bank to work the boats and lay the bridge; the mark lets the crossing call up engineers that join the formation later
+  function engToBank(X, u) { const q = map.snap(u.mvi, X.asm[0] - X.ny * .4, X.asm[1] + X.nx * .4, 4) || X.asm; u.det = { x: q[0], y: q[1] }; u.xeng = X.id; u.goal = null; u.slot = null; u.path = null; u.needPath = true; u.noPath = false; }
   S.liftBridge = function (X) { if (!X || !X.bridge || X.bridge.gone || X.liftT) return false; X.liftT = S.t + 120; say(X.F, 'Engineers are taking up the bridge over the ' + X.n + '. It closes in two hours.', 1, X.mid[0], X.mid[1]); return true; };
   function land(X, u) {
     let p = null; for (let k = 0; k < 6 && !p; k++) { const ang = (X.landed.length * 2.1 + k) % 6.3, q = map.snap(0, X.land[0] + Math.cos(ang) * .3, X.land[1] + Math.sin(ang) * .3, 3); if (q && (q[0] - X.mid[0]) * X.nx + (q[1] - X.mid[1]) * X.ny > 0) p = q; }
@@ -1179,14 +1201,14 @@ function createSim(sc, player, seed, opt) {
         if (F.dead && !X.q.length) { X.done = true; release(X); }
         // twelve hours with no wave landed and no bridging progress: the staff calls the crossing off and the boats and bridge sets go back to the pool
         { const sig = X.landed.length + ':' + X.q.length + ':' + Math.floor((X.prog || 0) * 20); if (sig !== X.sig) { X.sig = sig; X.stallT = S.t; } }
-        if (!X.done && S.t - X.stallT >= 720 && !X.bridge) { X.done = true; for (const u of X.q) { u.det = null; u.xs = null; u.goal = null; u.needPath = true; } X.q = []; release(X); say(F, 'The crossing of the ' + X.n + ' has made no progress for twelve hours and is called off. The boats and bridge sets go back to the pool.', 2, X.mid[0], X.mid[1]); continue; }
+        if (!X.done && S.t - X.stallT >= 720 && !X.bridge && X.q.length) { X.done = true; for (const u of X.q) { u.det = null; u.xs = null; u.goal = null; u.needPath = true; } X.q = []; release(X); say(F, 'The crossing of the ' + X.n + ' has made no progress for twelve hours and is called off. The boats and bridge sets go back to the pool.', 2, X.mid[0], X.mid[1]); continue; }
         if (a.st === 'park' && !a.haul && X.q.length && S.t >= X.rehaulT) { X.rehaulT = S.t + 60; if (!haul(a, X, X.near[0], X.near[1])) { a.site = X; if (S.t > X.msgT) { X.msgT = S.t + 720; say(F, 'No road is open to bring ' + a.nm + ' up to the ' + X.n + '.', 2); } } }
         for (const b of X.sets) if (b.st === 'park' && !b.haul && S.t >= (b.rehaulT || 0)) { b.rehaulT = S.t + 60; haul(b, X, X.near[0], X.near[1]); }
         // boat trips: load at the assembly point, run the gauntlet, land, and come back for the next wave
         if (a.st === 'site' && a.n > 0 && S.t >= X.go && X.q.length) {
           const T1 = (4 + X.w / 25) * (S.night ? 1.3 : 1);
           // a battalion already part-way across goes first
-          if (!X.trip) { const ready = X.q.filter(u => u.ashore || (u.det && Math.hypot(u.x - u.det.x, u.y - u.det.y) < .9 && u.state !== 'retreat')).sort((p, q) => (q.ashore ? 1 : 0) - (p.ashore ? 1 : 0)); if (ready.length) { let cap = a.n * BOATMEN / BNMEN; const units = []; for (const u of ready) { const take = Math.min(u.size - u.xc, cap); if (take <= 1e-6) break; u.xt = take; cap -= take; units.push(u); } X.trip = { st: 'out', t: S.t, T: T1, units, n: a.n }; } }
+          if (!X.trip) { const ready = X.q.filter(u => u.ashore || (u.det && Math.hypot(u.x - u.det.x, u.y - u.det.y) < .9 && u.state !== 'retreat')).sort((p, q) => (q.ashore ? 1 : 0) - (p.ashore ? 1 : 0)); if (ready.length) { let cap = a.n * BOATMEN / BNMEN; const units = []; for (const u of ready) { const take = Math.min(u.size - u.xc, cap); if (take <= 1e-6) break; if (!u.ashore && units.length && take < Math.min(u.size - u.xc, u.size * .25) - 1e-6) break; u.xt = take; cap -= take; units.push(u); } X.trip = { st: 'out', t: S.t, T: T1, units, n: a.n }; } }
           else if (X.trip.st === 'out' && S.t >= X.trip.t + X.trip.T) {
             const f = boatFire(s, X, false, X.landed.some(u => u.active && !u.dead)); let lost = 0; for (let i = 0; i < a.n; i++) if (rnd() < f.loss) lost++; const fr = a.n ? lost / a.n : 0; a.n -= lost;
             // each wave lands at once and fights; a battalion grows on the far bank as its later waves arrive
@@ -1206,10 +1228,14 @@ function createSim(sc, player, seed, opt) {
         const alive = X.landed.filter(u => u.active && !u.dead && u.str > .2);
         if (X.landed.length && !alive.length && !X.fail) { X.fail = true; X.bh = false; say(F, 'The landing across the ' + X.n + ' has been wiped out.', 2, X.land[0], X.land[1]); if (!X.q.length || a.n <= 0) { X.done = true; release(X); } }
         if (alive.length) { X.fail = false; let en = false; for (const e of S.subs) if (e.s !== s && e.active && !e.dead && e.cls !== 'hq' && e.coh > .45 && e.mv !== 'ship' && Math.hypot(e.x - X.land[0], e.y - X.land[1]) < 1.5) { en = true; break; }
-          if (!en) { if (X.clearT == null) X.clearT = S.t; if (!X.bh && S.t - X.clearT >= 30) { X.bh = true; say(F, 'Bridgehead secured across the ' + X.n + '.', 2, X.land[0], X.land[1]); } } else X.clearT = null; }
+          const held = alive.some(u => u.state !== 'retreat' && !u.broken && u.coh > .3 && Math.hypot(u.x - X.land[0], u.y - X.land[1]) < 1.5);
+          if (!en && held) { if (X.clearT == null) X.clearT = S.t; if (!X.bh && S.t - X.clearT >= 30) { X.bh = true; say(F, 'Bridgehead secured across the ' + X.n + '.', 2, X.land[0], X.land[1]); } } else X.clearT = null; }
         // the bridge: every set on site, an engineer battalion at the near bank, and the far bank in our hands or clear of the enemy
         if (!X.bridge && X.sets.length && X.sets.every(b => b.st === 'site') && X.sets.length * SETFT >= X.w * 3.28) {
           let eng = null; for (const u of S.subs) if (u.s === s && u.active && !u.dead && u.cls === 'eng' && Math.hypot(u.x - X.near[0], u.y - X.near[1]) < 1.5) { eng = u; break; }
+          if (!eng && !F.dead) { const E = F.subs.filter(u => u.active && !u.dead && u.cls === 'eng' && !u.breach && (!u.det || u.xeng === X.id));
+            for (const u of E) if (!u.det) engToBank(X, u);
+            if (!E.length) { F.needEng = true; if (S.t > (X.engMsgT || 0)) { X.engMsgT = S.t + 720; say(F, 'The bridge set is at the ' + X.n + ' crossing. We need engineers attached to lay it.', 2, X.mid[0], X.mid[1]); } } }
           let farClear = X.bh; if (!farClear) { farClear = true; for (const e of S.subs) if (e.s !== s && e.active && !e.dead && e.cls !== 'hq' && e.coh > .3 && e.mv !== 'ship' && Math.hypot(e.x - X.land[0], e.y - X.land[1]) < 1.5) { farClear = false; break; } }
           if (eng && farClear) {
             let fire = false, shell = false; for (const e of S.subs) { if (e.s === s || !e.active || e.dead || e.coh < .3 || e.cls === 'hq' || e.mv === 'ship') continue; if (e.cls === 'art') { if (e.ammo > .1 && Math.hypot(e.x - X.mid[0], e.y - X.mid[1]) <= e.k.ir) shell = true; } else if (Math.min(Math.hypot(e.x - X.near[0], e.y - X.near[1]), Math.hypot(e.x - X.land[0], e.y - X.land[1])) < 1.6) fire = true; }
