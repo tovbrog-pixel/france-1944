@@ -781,3 +781,14 @@ Old engine copy, before the move to the shared engine.
 | Median losses 125 Allied, 339 German (133 and 366 in batch 41). | Same. |
 | France stays on the shared engine. | Decision following from the above. |
 | Still early: Chartres 8 August (18), Falaise 9 August (17), Saint-Lô by 7 days, Orléans 11 August (16). | Batch 42. |
+
+## Chartres, Orléans and Falaise (28 November 2026)
+
+| Finding or change | Basis |
+| --- | --- |
+| Finding: Chartres fell on the median day Le Mans did (8 August) and Orléans three days later. Nothing in the calendar held Third Army at Le Mans, where history turned XV Corps north for five days. | Batch 42; `PHASES`. |
+| Change: the ground east of a line 14 km east of Le Mans is closed to the Allied AI until 14 August. `F44_OFF=drive` removes it. | `PHASES`. Third Army turned east on 14 August toward Dreux, Chartres and Orléans; XV Corps north on Alençon and Argentan before that: general history, to verify against Blumenson. The line's place is a game setting (inference). |
+| Finding: the Falaise road opened on 8 August (Totalize) and the town fell on the median 9 August. | Batch 42; `PHASES`. |
+| Change: Falaise itself, and the ground south of it to Argentan, stays closed until 14 August. The ground to 6 km north of the town opens on 8 August as before. `F44_OFF=tract` removes it. | `PHASES`. Totalize stopping short, Tractable on 14 August, XV Corps halted at Argentan on 13 August: general history, to verify against Stacey and Blumenson. |
+| These are calendar changes. They hold the Allied AI to the historical timetable; they do not make the German defence east of Le Mans any stronger. A human Allied player is not bound by them. | `S.phaseBlock` binds AI and staff orders only. |
+| Not traced locally: a run to mid-August takes about 75 minutes here. Batch 43 is the test. | |
