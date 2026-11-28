@@ -11,6 +11,8 @@
 //   8. When the enemy stands deep behind the front, the line is turned. After the delay the high command imposes (okwDelayH),
 //      every holding division is ordered back to the fallback line.
 //   9. An important objective of his own that stands empty with the enemy near gets a division to hold it (coverPts; off unless the scenario sets it).
+//  10. A planned division left with no order goes on the reserve list where it stands; after the withdrawal it marches to the fallback line (idleH).
+//  11. A town of his own under assault at long odds gets the nearest division that is out of contact (reinPts; off unless the scenario sets it).
 // He knows only the enemy units his troops have seen in the last seenH hours.
 // He acts only on the side the computer plays. Every threshold below is a game setting for balance testing.
 const THEATER = {
@@ -28,8 +30,9 @@ const THEATER = {
   reliefNeed: 2,                // an infantry division relieves a mobile one only while the sector is under less pressure than this
   caKm: 25, caLostH: 72, caRestH: 24, caOdds: .8, caStr: .6, caLastH: 36,   // counterattacks: reach, how recently the town fell, rest needed, enemy strength as a share of ours, and how long the attempt lasts
   looseKm: 12, looseBn: 4, looseDeep: 10, blockKm: 80, blockAhead: 40,   // enemy loose behind the front: distance from any of our troops, strength, depth beyond the front, and how far a blocker may come
+  reinPts: 0, reinR: 6, reinBn: 6, reinOdds: 1.5, reinKm: 25, reinQuiet: 4, reinMax: 2,   // a town under assault: its value, the radius counted, the enemy battalions and odds that call for help, how far help may come, how clear of the enemy the helper must be, and how many may be sent (off unless the scenario sets reinPts)
   idleH: 6,   // hours a planned division may stand with no order before the commander takes it in hand
-  coverPts: 0, coverR: 4, coverBn: 2, coverE: 30, coverFromKm: 40, coverLeave: 6,   // an important objective left empty: its value, the radius and battalions that count as held, how near the enemy must be, how far a division may come (off unless the scenario sets coverPts)
+  coverPts: 0, coverR: 4, coverBn: 2, coverE: 30, coverFromKm: 40, coverLeave: 6, coverCoolH: 24,   // an important objective left empty: its value, the radius and battalions that count as held, how near the enemy must be, how far a division may come (off unless the scenario sets coverPts)
   okwDelayH: 384                // hours between the line being turned and the general withdrawal
 };
 function attachTheater(S) {
@@ -110,10 +113,22 @@ function attachTheater(S) {
       if (S.forms.some(F => F.s === s && !F.dead && F.thSec === key && F.stay)) continue;   // one is on its way
       let ne = null, nd = cfg.coverE; for (const u of S.subs) { if (u.s !== es || !fights(u) || !(S.t - u.seenT < cfg.seenH * 60)) continue; const d = Math.hypot(u.x - v.x, u.y - v.y); if (d < nd) { nd = d; ne = u; } } if (!ne) continue;
       let pick = null, pd = cfg.coverFromKm; for (const F of st.res) { if (!F.active) continue; const c = centre(F), d = Math.hypot(c[0] - v.x, c[1] - v.y); if (d < pd) { pd = d; pick = F; } }
-      if (!pick) for (const F of live) { if (!F.thSec || F.fortress || S.strength(F) < cfg.lendStr || S.t - (F.thMoveT || 0) < cfg.lendCoolH * 60 || count(s, T.sectors[F.thSec].p[0], T.sectors[F.thSec].p[1], cfg.nearF, F) < cfg.coverLeave) continue; const c = centre(F), d = Math.hypot(c[0] - v.x, c[1] - v.y); if (d < pd) { pd = d; pick = F; } }
+      if (!pick) for (const F of live) { if (!F.thSec || F.fortress || F.thSec.indexOf('cov:') === 0 || S.strength(F) < cfg.lendStr || S.t - (F.thMoveT || 0) < cfg.coverCoolH * 60) continue; const c = centre(F), d = Math.hypot(c[0] - v.x, c[1] - v.y); if (d >= pd) continue;
+        if (count(es, c[0], c[1], cfg.reinQuiet) > 0 && count(s, T.sectors[F.thSec].p[0], T.sectors[F.thSec].p[1], cfg.nearF, F) < cfg.coverLeave) continue;   // a division in contact goes only if its sector keeps coverLeave battalions of others; one out of contact may always go
+        pd = d; pick = F; }
       if (!pick) continue; const dx = v.x - ne.x, dy = v.y - ne.y, l = Math.hypot(dx, dy) || 1, b = [dx / l, dy / l];
       T.sectors[key] = { n: v.n, p: [v.x, v.y], line: [[v.x - b[1] * 4, v.y + b[0] * 4], [v.x + b[1] * 4, v.y - b[0] * 4]], back: b };
       st.res = st.res.filter(G => G !== pick); hold(pick, key); st.moves++; note(v.n + ' stands empty with the enemy ' + Math.round(nd) + ' km away. ' + pick.n + ' moves in to hold it.', 2); break; }
+    // a town of his own under assault by more than its defenders can hold: the nearest division that is out of contact marches to it. A reserve goes first.
+    // At most reinMax divisions are sent to one town, one order a tick. (reinPts 0 switches the rule off.)
+    if (cfg.reinPts) for (const v of S.vp) { if (v.own !== s || v.pts < cfg.reinPts) continue; const eb = count(es, v.x, v.y, cfg.reinR), mb = count(s, v.x, v.y, cfg.reinR); if (eb < cfg.reinBn || mb <= 0 || eb < mb * cfg.reinOdds) continue;
+      const key = 'rein:' + v.n; if (S.forms.filter(F => F.s === s && !F.dead && F.thSec === key && F.stay).length >= cfg.reinMax) continue;
+      let pick = null, pd = cfg.reinKm; for (const F of st.res) { if (!F.active) continue; const c = centre(F), d = Math.hypot(c[0] - v.x, c[1] - v.y); if (d < pd) { pd = d; pick = F; } }
+      if (!pick) for (const F of live) { if (!F.thSec || F.thSec === key || F.fortress || S.strength(F) < cfg.lendStr || S.t - (F.thMoveT || 0) < cfg.lendCoolH * 60) continue; const c = centre(F), d = Math.hypot(c[0] - v.x, c[1] - v.y); if (d < cfg.reinR || d >= pd || count(es, c[0], c[1], cfg.reinQuiet) > 0) continue; pd = d; pick = F; }
+      if (!pick) continue; let ex = 0, ey = 0, en = 0; for (const u of S.subs) if (u.s === es && fights(u) && S.t - u.seenT < cfg.seenH * 60 && Math.hypot(u.x - v.x, u.y - v.y) < cfg.reinR) { ex += u.x; ey += u.y; en++; } if (!en) continue;
+      const dx = v.x - ex / en, dy = v.y - ey / en, l = Math.hypot(dx, dy) || 1, b = [dx / l, dy / l];
+      T.sectors[key] = { n: v.n, p: [v.x, v.y], line: [[v.x - b[1] * 4, v.y + b[0] * 4], [v.x + b[1] * 4, v.y - b[0] * 4]], back: b };
+      st.res = st.res.filter(G => G !== pick); hold(pick, key); st.moves++; note(v.n + ' is under assault by ' + Math.round(eb) + ' battalions against ' + Math.round(mb) + '. ' + pick.n + ' marches to its support.', 2); break; }
     // enemy behind a division: step back and re-form
     for (const F of live) { if (!F.thSec || !F.thLine || S.t - (F.thMoveT || 0) < cfg.stepCoolH * 60) continue; const c = centre(F), b = F.thBack, L = F.thLine, m = [(L[0][0] + L[1][0]) / 2, (L[0][1] + L[1][1]) / 2];
       if (Math.hypot(c[0] - m[0], c[1] - m[1]) > 12) continue;   // still on the march to its line
