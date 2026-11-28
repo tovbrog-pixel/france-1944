@@ -9,6 +9,14 @@ Tov Binyamin Brog
 - In France 1944, 2nd SS Panzer sat 8 km from Saint-Lo while five US divisions took the town, and the town stood empty until 17 June (seed 101).
 - **Checks:** France regression baselines unchanged; command tests pass. No effect in a game without a theater commander.
 
+## 28 November 2026 (fourth): decision log hooks (asked for by France 1944; no change to any battle)
+
+- **Hooks:** the theater commander (`theater.js`) and the army AI (`command.js`) pass each decision to `S.dlog` when a runner sets it. A record holds the game hour, the decision point, the formation, the choice, its target and the situation the rule read. A day later (72 hours for a corps objective) it gets the outcome: pressure on the sector, the division's strength, or whether the objective was taken.
+- **Decision points:** arrivals, reserve commitments, loans from quiet sectors, counterattacks, steps back, corps objectives, plus every change of a division's task and the line-turned and withdrawal events.
+- **Setting:** none in the engine. Without `S.dlog` the hooks do nothing, so Sarn Corridor and the page play as before. France 1944 sets it from `tools/declog.js` when a run has `F44_DECLOG=1`.
+- **Purpose:** Tov's consistency measures (flip-flops, same situation and same call across seeds) and, later, a training set for a learned evaluator.
+
+**Checks.** France 1944's regression suite matches its baseline on all nine scenarios; command tests pass; Exercise Cumberland on seed 79: Blue 50, Red 30, Carthage at hour 8. Overlord, 240 hours, seed 101, with the log and without: identical result file and identical daily log lines. First US Army under the army AI from hour 0, 120 hours: identical losses and objectives with and without the log. The log adds about 5 percent to run time (261 s against 248 s for the 240-hour run). Not run: Sarn Corridor's regression suite and corridor scenario, needed before this goes back to the shared engine.
 ## 28 November 2026: theater commander, divisions left without orders (asked for by France 1944)
 
 - **Rule 10:** a division of the theater plan that stands with no order and out of contact for `idleH` hours (6) goes on the reserve list where it stands, so the reserve rules can use it. After a general withdrawal it marches to the fallback line.

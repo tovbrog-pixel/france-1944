@@ -53,35 +53,45 @@ function attachTheater(S) {
   const hasAxis = !!(T.base && T.rear), ax = hasAxis ? [T.rear[0] - T.base[0], T.rear[1] - T.base[1]] : [0, 1], al = Math.hypot(ax[0], ax[1]) || 1, dep = (x, y) => hasAxis ? ((x - T.base[0]) * ax[0] + (y - T.base[1]) * ax[1]) / al : 0;
   const lost = new Map();   // objective -> the minute it fell
   function note(txt, lvl) { st.log.push({ t: S.t, txt }); S.say(s, who + ': ' + txt, lvl || 1); }
+  // decision log: a runner that sets S.dlog receives each decision with its situation and, a day later, its outcome. Reads state only, so play is unchanged.
+  const dl = o => { if (S.dlog) S.dlog(Object.assign({ src: 'theater', s }, o)); };
+  const secLater = (F, k) => () => ({ need: k && T.sectors[k] ? need(k) : null, str: F.dead ? 0 : F.active ? S.strength(F) : null });   // strength is null while the division is off the map in a road or rail move
   function hold(F, key, line) { const sec = T.sectors[key]; F.thSec = key; F.thLine = line || sec.line; F.thBack = sec.back; F.thRes = false; if (F.thMin != null) { F.stayMinStr = F.thMin; F.thMin = null; } F.stay = true; F.stayUntil = 1e9; F.thHeld = true; F.thMoveT = S.t;
+    dl({ kind: 'assign', f: F.n, act: 'sec', tgt: key });
     S.issueOrder(F, [], F.thLine, { free: true, stretch: true, then: 'dig' }); }
   function reserve(F, key) { const sec = T.sectors[key], b = sec.back, c = [sec.p[0] + b[0] * cfg.reserveBack, sec.p[1] + b[1] * cfg.reserveBack];
     F.thSec = null; F.thRes = true; F.thHome = key; F.thMin = F.stayMinStr || 0; F.stayMinStr = 0; F.stay = true;   // a division still assembling in reserve is not judged worn out
     F.stayUntil = 1e9; F.thHeld = true; F.thMoveT = S.t; st.res.push(F);
+    dl({ kind: 'assign', f: F.n, act: 'res', tgt: key });
     S.issueOrder(F, [], [[c[0] - b[1] * 3, c[1] + b[0] * 3], [c[0] + b[1] * 3, c[1] - b[0] * 3]], { free: true, then: 'reserve' }); }
   function commitArrival(q) { const F = q.F, home = q.sec, hp = T.sectors[home].p, n0 = need(home, F); let best = home, bn = n0;
     for (const k in T.sectors) { if (k === home) continue; const p = T.sectors[k].p; if (Math.hypot(p[0] - hp[0], p[1] - hp[1]) > cfg.rerouteKm) continue; const n = need(k, F); if (n > bn) { bn = n; best = k; } }
-    if (best !== home && n0 < cfg.homeCalm && bn >= cfg.rerouteNeed && bn > cfg.rerouteGain * n0 + .3) { hold(F, best); st.moves++; note(F.n + ' goes to the ' + T.sectors[best].n + ' sector, where the front is hardest pressed, in place of ' + T.sectors[home].n + '.'); return; }
+    const fx = { home: n0, best: bn, mob: mobile(F) ? 1 : 0, res: st.res.filter(G => !G.dead && G.thRes).length }, arr = (act, k) => dl({ kind: 'arrive', f: F.n, act, x: fx, tgt: k, later: secLater(F, k) });
+    if (best !== home && n0 < cfg.homeCalm && bn >= cfg.rerouteNeed && bn > cfg.rerouteGain * n0 + .3) { arr('reroute', best); hold(F, best); st.moves++; note(F.n + ' goes to the ' + T.sectors[best].n + ' sector, where the front is hardest pressed, in place of ' + T.sectors[home].n + '.'); return; }
     st.res = st.res.filter(G => !G.dead && G.thRes);
-    if (n0 < cfg.quiet && mobile(F) && st.res.length < cfg.maxReserve) { reserve(F, home); note(F.n + ' waits in reserve behind the ' + T.sectors[home].n + ' sector.', 0); return; }
-    if (!mobile(F) && n0 < cfg.reliefNeed && st.res.length < cfg.maxReserve) { const G = S.forms.find(G => G.s === s && G !== F && !G.dead && G.thSec === home && G.stay && !G.thRelief && mobile(G)); if (G) { G.thRelief = F; note(F.n + ' will take over the ' + T.sectors[home].n + ' sector from ' + G.n + '.', 0); } }
-    hold(F, home); }
+    if (n0 < cfg.quiet && mobile(F) && st.res.length < cfg.maxReserve) { arr('reserve', home); reserve(F, home); note(F.n + ' waits in reserve behind the ' + T.sectors[home].n + ' sector.', 0); return; }
+    if (!mobile(F) && n0 < cfg.reliefNeed && st.res.length < cfg.maxReserve) { const G = S.forms.find(G => G.s === s && G !== F && !G.dead && G.thSec === home && G.stay && !G.thRelief && mobile(G)); if (G) { G.thRelief = F; note(F.n + ' will take over the ' + T.sectors[home].n + ' sector from ' + G.n + '.', 0); arr('relieve', home); hold(F, home); return; } }
+    arr('hold', home); hold(F, home); }
   // march a division to the nearest point of the fallback line
   function fallBack(F) { if (!(T.back && T.back.length > 1)) return; const c = centre(F); let bp = null, bd = 1e9;
     for (let i = 1; i < T.back.length; i++) { const a = T.back[i - 1], b = T.back[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2)), p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < bd) { bd = d; const l = Math.sqrt(l2); bp = [p, [dx / l, dy / l]]; } }
+    if (bp && bd > 6) dl({ kind: 'assign', f: F.n, act: 'back', tgt: T.backN || 'fallback' });
     if (bp && bd > 6) S.issueOrder(F, [], [[bp[0][0] - bp[1][0] * 5, bp[0][1] - bp[1][1] * 5], [bp[0][0] + bp[1][0] * 5, bp[0][1] + bp[1][1] * 5]], { free: true, stretch: true, then: 'hold' }); }
   function tick() {
     const live = S.forms.filter(F => F.s === s && F.active && !F.dead && F.thHeld && F.stay);
     // reserves: commit where the front needs them
     st.res = st.res.filter(G => !G.dead && G.thRes && G.stay);   // a division on a road or rail move is inactive for the moment and stays on the list
-    for (const F of st.res.slice()) { if (!F.active) continue; const c = centre(F); let best = null, bn = -1e9;   // the nearer of two pressed sectors wins unless the farther is much worse
-      for (const k in T.sectors) { const p = T.sectors[k].p; if (Math.hypot(p[0] - c[0], p[1] - c[1]) > cfg.commitKm) continue; const n = need(k, F); if (n < cfg.commitNeed) continue; const sc0 = n - Math.hypot(p[0] - c[0], p[1] - c[1]) / cfg.commitKm; if (sc0 > bn) { bn = sc0; best = k; } }
+    for (const F of st.res.slice()) { if (!F.active) continue; const c = centre(F); let best = null, bn = -1e9, mx = 0, md = null;   // the nearer of two pressed sectors wins unless the farther is much worse
+      for (const k in T.sectors) { const p = T.sectors[k].p; if (Math.hypot(p[0] - c[0], p[1] - c[1]) > cfg.commitKm) continue; const n = need(k, F); if (n > mx) { mx = n; md = Math.hypot(p[0] - c[0], p[1] - c[1]); } if (n < cfg.commitNeed) continue; const sc0 = n - Math.hypot(p[0] - c[0], p[1] - c[1]) / cfg.commitKm; if (sc0 > bn) { bn = sc0; best = k; } }
+      const home0 = F.thHome && T.sectors[F.thHome] ? need(F.thHome, F) : 0, committed = !!best;
       if (!best && need(F.thHome, F) >= cfg.quiet * 2) best = F.thHome;
+      dl({ kind: 'reserve', f: F.n, act: committed ? 'commit' : best ? 'home' : 'wait', tgt: best || F.thHome, x: { maxN: mx, dist: md, homeN: home0, str: S.strength(F), restH: Math.min(240, (S.t - (F.thMoveT || 0)) / 60) }, later: secLater(F, best || F.thHome) });
       if (best) { st.res = st.res.filter(G => G !== F); hold(F, best); st.moves++; note(F.n + ' is committed from reserve to the ' + T.sectors[best].n + ' sector.'); } }
     // a sector in crisis and no reserve: lend a mobile division from a quiet sector
     if (!st.res.length) { let worst = null, wn = cfg.crisis; for (const k in T.sectors) { const n = need(k); if (n >= wn) { wn = n; worst = k; } }
       if (worst) { const wp = T.sectors[worst].p; let pick = null, pd = cfg.lendKm;
         for (const F of live) { if (!F.thSec || F.thSec === worst || !mobile(F) || S.strength(F) < cfg.lendStr || S.t - (F.thMoveT || 0) < cfg.lendCoolH * 60 || enemyAt(T.sectors[F.thSec].p) >= cfg.lendE) continue; const c = centre(F), d = Math.hypot(c[0] - wp[0], c[1] - wp[1]); if (d < pd) { pd = d; pick = F; } }
+        dl({ kind: 'lend', f: pick ? pick.n : null, act: pick ? 'lend' : 'none', tgt: worst, x: { worstN: wn }, later: () => ({ need: need(worst) }) });
         if (pick) { const from = T.sectors[pick.thSec].n; hold(pick, worst); st.moves++; note(pick.n + ' leaves the quiet ' + from + ' sector for ' + T.sectors[worst].n + '.'); } } }
     // reliefs: once the infantry is on the line, the mobile division pulls out into reserve
     for (const G of live) { const F = G.thRelief; if (!F) continue; if (F.dead || !F.stay || F.thSec !== G.thSec) { G.thRelief = null; continue; } if (!F.active || !F.thLine) continue;
@@ -93,9 +103,11 @@ function attachTheater(S) {
       if (F.dead) { F.thCA = null; continue; } if (q.v.own === s || S.t - q.t > cfg.caLastH * 60 || S.strength(F) < .4) { const won = q.v.own === s; F.thCA = null; if (!F.stay) continue;
         if (won) { const key = 'ca:' + q.v.n; if (!T.sectors[key]) { const b = F.thBackCA || [ax[0] / al, ax[1] / al]; T.sectors[key] = { n: q.v.n, p: [q.v.x, q.v.y], line: [[q.v.x - b[1] * 6, q.v.y + b[0] * 6], [q.v.x + b[1] * 6, q.v.y - b[0] * 6]], back: b }; } hold(F, key); note(F.n + ' has retaken ' + q.v.n + ' and holds it.', 2); }
         else { reserve(F, q.home); note(F.n + ' breaks off the counterattack on ' + q.v.n + '.'); } } }
-    for (const F of st.res.slice()) { if (!F.active || S.strength(F) < cfg.caStr || S.t - (F.thMoveT || 0) < cfg.caRestH * 60) continue; const c = centre(F), mine = F.subs.filter(fights).reduce((a, u) => a + u.str, 0); let best = null, bs = 0;
-      for (const [v, t0] of lost) { if (S.t - t0 > cfg.caLostH * 60) continue; const d = Math.hypot(v.x - c[0], v.y - c[1]); if (d > cfg.caKm) continue; if (count(es, v.x, v.y, 5) > mine * cfg.caOdds) continue; const sc0 = v.pts - d * .3; if (sc0 > bs) { bs = sc0; best = v; } }
-      if (best && S.autoOrder(F, best.x, best.y, true)) { st.res = st.res.filter(G => G !== F); F.thRes = false; F.thCA = { v: best, t: S.t, home: F.thHome }; F.thBackCA = T.sectors[F.thHome].back; F.thMoveT = S.t; st.moves++; note(F.n + ' counterattacks to retake ' + best.n + '.', 2); } }
+    for (const F of st.res.slice()) { if (!F.active || S.strength(F) < cfg.caStr || S.t - (F.thMoveT || 0) < cfg.caRestH * 60) continue; const c = centre(F), mine = F.subs.filter(fights).reduce((a, u) => a + u.str, 0); let best = null, bs = 0, nc = 0, odds = null;
+      for (const [v, t0] of lost) { if (S.t - t0 > cfg.caLostH * 60) continue; const d = Math.hypot(v.x - c[0], v.y - c[1]); if (d > cfg.caKm) continue; const ce = count(es, v.x, v.y, 5), od = ce / Math.max(.1, mine); nc++; if (odds == null || od < odds) odds = od; if (ce > mine * cfg.caOdds) continue; const sc0 = v.pts - d * .3; if (sc0 > bs) { bs = sc0; best = v; } }
+      const caGo = !!(best && S.autoOrder(F, best.x, best.y, true));
+      if (nc) { const v0 = best; dl({ kind: 'ca', f: F.n, act: caGo ? 'attack' : best ? 'fail' : 'none', tgt: best ? best.n : null, x: { cands: nc, odds, str: S.strength(F) }, later: () => ({ retaken: v0 ? (v0.own === s ? 1 : 0) : null, str: F.dead ? 0 : F.active ? S.strength(F) : null }) }); }
+      if (caGo) { st.res = st.res.filter(G => G !== F); F.thRes = false; F.thCA = { v: best, t: S.t, home: F.thHome }; F.thBackCA = T.sectors[F.thHome].back; F.thMoveT = S.t; st.moves++; note(F.n + ' counterattacks to retake ' + best.n + '.', 2); } }
     // enemy loose behind the front: block the next town on his road
     if (hasAxis) { const ours = S.subs.filter(u => u.s === s && fights(u)); let lead = null, ld = -1e9;
       const fr = live.filter(F => F.thSec).map(F => centre(F)).map(c => dep(c[0], c[1])).sort((a, b) => a - b), dG = fr.length ? fr[Math.floor(fr.length / 2)] : null;
@@ -132,15 +144,16 @@ function attachTheater(S) {
     // enemy behind a division: step back and re-form
     for (const F of live) { if (!F.thSec || !F.thLine || S.t - (F.thMoveT || 0) < cfg.stepCoolH * 60) continue; const c = centre(F), b = F.thBack, L = F.thLine, m = [(L[0][0] + L[1][0]) / 2, (L[0][1] + L[1][1]) / 2];
       if (Math.hypot(c[0] - m[0], c[1] - m[1]) > 12) continue;   // still on the march to its line
-      const rx = c[0] + b[0] * cfg.flankKm, ry = c[1] + b[1] * cfg.flankKm, eb = count(es, rx, ry, cfg.flankR); if (eb < cfg.flankBn || eb < 2 * count(s, rx, ry, cfg.flankR, F)) continue;   // the enemy must outweigh our own troops there
+      const rx = c[0] + b[0] * cfg.flankKm, ry = c[1] + b[1] * cfg.flankKm, eb = count(es, rx, ry, cfg.flankR), ob = eb > 0 && S.dlog ? count(s, rx, ry, cfg.flankR, F) : 0, go = !(eb < cfg.flankBn || eb < 2 * count(s, rx, ry, cfg.flankR, F));
+      if (eb > 0) dl({ kind: 'step', f: F.n, act: go ? 'step' : 'stay', tgt: F.thSec, x: { eb, ob }, later: secLater(F, F.thSec) }); if (!go) continue;   // the enemy must outweigh our own troops there
       const nl = L.map(p => [Math.max(1, Math.min(S.map.w - 1, p[0] + b[0] * cfg.stepKm)), Math.max(1, Math.min(S.map.h - 1, p[1] + b[1] * cfg.stepKm))]);
       hold(F, F.thSec, nl); st.moves++; note(F.n + ' has the enemy behind it and steps back ' + cfg.stepKm + ' km.'); }
     // the front as a whole
     if (st.turnedAt == null && hasAxis) {
       const D = live.filter(F => F.thSec).map(F => centre(F)).filter(c => count(es, c[0], c[1], cfg.frontKm) > 0).map(c => dep(c[0], c[1])).sort((a, b) => a - b);
       if (D.length >= 3) { const dG = D[Math.floor(D.length / 2)]; let n = 0; for (const u of S.subs) if (u.s === es && fights(u) && dep(u.x, u.y) > dG + cfg.turnKm) n += u.str;
-        if (n >= cfg.turnBn) { st.turnedAt = S.t; note('The enemy is behind the front in strength. The line is turned. The high command still forbids a withdrawal.', 2); } } }
-    if (st.turnedAt != null && !st.withdrawn && S.t >= st.turnedAt + cfg.okwDelayH * 60) { st.withdrawn = true; note('General withdrawal ordered' + (T.backN ? ' to ' + T.backN : '') + '.', 2);
+        if (n >= cfg.turnBn) { st.turnedAt = S.t; dl({ kind: 'event', act: 'turned', x: { bn: n } }); note('The enemy is behind the front in strength. The line is turned. The high command still forbids a withdrawal.', 2); } } }
+    if (st.turnedAt != null && !st.withdrawn && S.t >= st.turnedAt + cfg.okwDelayH * 60) { st.withdrawn = true; dl({ kind: 'event', act: 'withdraw' }); note('General withdrawal ordered' + (T.backN ? ' to ' + T.backN : '') + '.', 2);
       for (const F of S.forms) { if (F.s !== s || !F.thHeld || !F.stay || !F.active || F.dead) continue; F.stay = false; F.stayUntil = 0; F.thRes = false; F.thSec = null; F.thCA = null; F.thRelief = null;
         fallBack(F); }
       st.res = []; }

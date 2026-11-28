@@ -241,12 +241,14 @@ function attachCommand(S) {
   const ARMYAI = { cadenceH: [60, 24], supply: [.75, .4], reachKm: [18, 32], frontKm: 4 };
   function armyTick() { if (!sc.armyAI) return;
     const cfg = typeof sc.armyAI === 'object' ? sc.armyAI : {};   // { only: [army keys], from: hours } limits the AI armies and when they start; cadenceH, waitH, supply and reachKm replace the values above for a pursuit
+    const dlg = o => { if (S.dlog) S.dlog(Object.assign({ src: 'army' }, o)); };   // decision log for a runner that sets S.dlog; reads state only
     for (const A of nodes) { if (A.level !== 'army' || A.s === S.player || S.t < (A.nextPlan || 0) || (cfg.only && !cfg.only.includes(A.key)) || S.t < (cfg.from || 0) * 60) continue; const ag = A.cmd ? A.cmd.ag : .5, k = Math.max(0, Math.min(1, (ag - .4) / .5));
       const lerp = a => a[0] + (a[1] - a[0]) * k; A.nextPlan = S.t + 60 * (cfg.cadenceH || lerp(ARMYAI.cadenceH)) * (.85 + S.rnd() * .3); const taken = new Set(), picks = [];
       for (const C of A.forms) { if (!C.forms || !live(C)) continue; if (C.order && C.order.st !== 'issued' && C.order.st !== 'done') continue;
         if (C.order && C.order.st === 'issued' && !C.order.doneSaid && S.t - C.order.t0 < (cfg.waitH || 48) * 60) continue;   // a corps attack still under way runs to its end, or 48 hours
         const kids = C.forms.filter(F => !F.forms && F.active && !F.dead); if (!kids.length) continue;
-        if (kids.reduce((a, F) => a + F.stock / Math.max(1, F.cap), 0) / kids.length < (cfg.supply || lerp(ARMYAI.supply))) continue;
+        const sup = kids.reduce((a, F) => a + F.stock / Math.max(1, F.cap), 0) / kids.length;
+        if (sup < (cfg.supply || lerp(ARMYAI.supply))) { dlg({ s: C.s, a: A.key, kind: 'corps', f: C.n, act: 'supply', tgt: C.aiTgt ? C.aiTgt.n : null, x: { sup, ag, kids: kids.length } }); continue; }
         let p = pos(C); if (!p) continue; let best = null, bs = -1e9;
         // a mission axis (cfg.axis: { dir: [x, y], corps: { key: [x, y] }, gain, behind }): the army's direction of advance, by corps where they differ.
         // The corps is placed by the forward half of its divisions along the axis; an objective ahead scores up to 1 + gain, one behind scores 'behind', a real pocket keeps its bonus.
@@ -258,13 +260,15 @@ function attachCommand(S) {
         if (!best) continue;
         // an objective no road or ground leads to (a point in the sea, an island) is set aside for ten days; the corps picks again at the next planning hour
         if (!S.map.findPath(1, p[0], p[1], best.x, best.y, {})) { (best.noWay || (best.noWay = [0, 0]))[C.s] = S.t + 14400; A.nextPlan = Math.min(A.nextPlan, S.t + 60); continue; }
-        taken.add(best); picks.push({ C, best, bs, p, kids }); }
+        taken.add(best); picks.push({ C, best, bs, p, kids, sup }); }
       // concentration (sc.concentrate): the army attacks with its three best-placed corps at a time; the others hold and screen
-      if (sc.concentrate && picks.length > 3) { picks.sort((a, b) => b.bs - a.bs); for (const q of picks.splice(3)) taken.delete(q.best); }
+      if (sc.concentrate && picks.length > 3) { picks.sort((a, b) => b.bs - a.bs); for (const q of picks.splice(3)) { taken.delete(q.best); dlg({ s: q.C.s, a: A.key, kind: 'corps', f: q.C.n, act: 'held', tgt: q.C.aiTgt ? q.C.aiTgt.n : null, x: { sc: q.bs, d: Math.hypot(q.best.x - q.p[0], q.best.y - q.p[1]), sup: q.sup, ag, kids: q.kids.length } }); } }
       // doctrine (sc.modules has 'doctrine'): the corps with the best objective makes the main effort on a narrow zone with a reserve;
       // the others attack on wide zones without one (FM 100-5, 1941, pars. 456-457). Without doctrine every corps attacks alike.
       const doc = (sc.modules || []).includes('doctrine'), mainC = doc && picks.length > 1 ? picks.reduce((a, q) => q.bs > a.bs ? q : a, picks[0]).C : null;
-      for (const { C, best, p, kids } of picks) { const isMain = C === mainC, fk = (cfg.frontKm || ARMYAI.frontKm) * (doc ? (isMain ? .7 : 1.4) : 1);
+      for (const { C, best, p, kids, bs, sup } of picks) { const isMain = C === mainC;
+        if (S.dlog) { const v0 = best; dlg({ s: C.s, a: A.key, kind: 'corps', f: C.n, act: isMain ? 'main' : 'attack', tgt: best.n, x: { sc: bs, d: Math.hypot(best.x - p[0], best.y - p[1]), sup, ag, kids: kids.length, pts: best.pts, prev: C.aiTgt ? (C.aiTgt === best ? 1 : 0) : null }, later: () => ({ taken: v0.own === C.s ? 1 : 0 }), laterH: 72 }); }
+        const fk = (cfg.frontKm || ARMYAI.frontKm) * (doc ? (isMain ? .7 : 1.4) : 1);
         const dx = best.x - p[0], dy = best.y - p[1], dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl, half = fk * kids.length / 2, cx = best.x + ux, cy = best.y + uy;
         S.issueCommandOrder(C, [], [[cx - uy * half, cy + ux * half], [cx + uy * half, cy - ux * half]], doc ? (isMain ? { main: true, reserve: true } : { reserve: false }) : {}); C.aiTgt = best;
         report(A, C.n + (isMain ? ' to make the main effort toward ' : ' to attack toward ') + best.n + '.', 0); } } }
