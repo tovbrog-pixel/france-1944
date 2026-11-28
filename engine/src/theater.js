@@ -28,6 +28,7 @@ const THEATER = {
   reliefNeed: 2,                // an infantry division relieves a mobile one only while the sector is under less pressure than this
   caKm: 25, caLostH: 72, caRestH: 24, caOdds: .8, caStr: .6, caLastH: 36,   // counterattacks: reach, how recently the town fell, rest needed, enemy strength as a share of ours, and how long the attempt lasts
   looseKm: 12, looseBn: 4, looseDeep: 10, blockKm: 80, blockAhead: 40,   // enemy loose behind the front: distance from any of our troops, strength, depth beyond the front, and how far a blocker may come
+  idleH: 6,   // hours a planned division may stand with no order before the commander takes it in hand
   coverPts: 0, coverR: 4, coverBn: 2, coverE: 30, coverFromKm: 40, coverLeave: 6,   // an important objective left empty: its value, the radius and battalions that count as held, how near the enemy must be, how far a division may come (off unless the scenario sets coverPts)
   okwDelayH: 384                // hours between the line being turned and the general withdrawal
 };
@@ -62,6 +63,10 @@ function attachTheater(S) {
     if (n0 < cfg.quiet && mobile(F) && st.res.length < cfg.maxReserve) { reserve(F, home); note(F.n + ' waits in reserve behind the ' + T.sectors[home].n + ' sector.', 0); return; }
     if (!mobile(F) && n0 < cfg.reliefNeed && st.res.length < cfg.maxReserve) { const G = S.forms.find(G => G.s === s && G !== F && !G.dead && G.thSec === home && G.stay && !G.thRelief && mobile(G)); if (G) { G.thRelief = F; note(F.n + ' will take over the ' + T.sectors[home].n + ' sector from ' + G.n + '.', 0); } }
     hold(F, home); }
+  // march a division to the nearest point of the fallback line
+  function fallBack(F) { if (!(T.back && T.back.length > 1)) return; const c = centre(F); let bp = null, bd = 1e9;
+    for (let i = 1; i < T.back.length; i++) { const a = T.back[i - 1], b = T.back[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2)), p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < bd) { bd = d; const l = Math.sqrt(l2); bp = [p, [dx / l, dy / l]]; } }
+    if (bp && bd > 6) S.issueOrder(F, [], [[bp[0][0] - bp[1][0] * 5, bp[0][1] - bp[1][1] * 5], [bp[0][0] + bp[1][0] * 5, bp[0][1] + bp[1][1] * 5]], { free: true, stretch: true, then: 'hold' }); }
   function tick() {
     const live = S.forms.filter(F => F.s === s && F.active && !F.dead && F.thHeld && F.stay);
     // reserves: commit where the front needs them
@@ -122,14 +127,19 @@ function attachTheater(S) {
         if (n >= cfg.turnBn) { st.turnedAt = S.t; note('The enemy is behind the front in strength. The line is turned. The high command still forbids a withdrawal.', 2); } } }
     if (st.turnedAt != null && !st.withdrawn && S.t >= st.turnedAt + cfg.okwDelayH * 60) { st.withdrawn = true; note('General withdrawal ordered' + (T.backN ? ' to ' + T.backN : '') + '.', 2);
       for (const F of S.forms) { if (F.s !== s || !F.thHeld || !F.stay || !F.active || F.dead) continue; F.stay = false; F.stayUntil = 0; F.thRes = false; F.thSec = null; F.thCA = null; F.thRelief = null;
-        if (T.back && T.back.length > 1) { const c = centre(F); let bp = null, bd = 1e9;   // nearest point of the fallback line
-            for (let i = 1; i < T.back.length; i++) { const a = T.back[i - 1], b = T.back[i], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l2)), p = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < bd) { bd = d; const l = Math.sqrt(l2); bp = [p, [dx / l, dy / l]]; } }
-            if (bp && bd > 6) S.issueOrder(F, [], [[bp[0][0] - bp[1][0] * 5, bp[0][1] - bp[1][1] * 5], [bp[0][0] + bp[1][0] * 5, bp[0][1] + bp[1][1] * 5]], { free: true, stretch: true, then: 'hold' }); } }
+        fallBack(F); }
       st.res = []; }
   }
   let nextT = 0; const prevHook = S.cmdHook;
   S.cmdHook = function () { if (prevHook) prevHook(); if (!S.ai[s]) return;
-    for (const q of plan) { if (q.done || S.t < q.t * 60) continue; if (!q.F.active || q.F.dead) { if (q.F.dead) q.done = true; continue; } q.done = true; if (st.withdrawn) continue; commitArrival(q); }
+    for (const q of plan) { if (q.done || S.t < q.t * 60) continue; if (!q.F.active || q.F.dead) { if (q.F.dead) q.done = true; continue; } q.done = true; if (st.withdrawn) { fallBack(q.F); note(q.F.n + ' arrives after the withdrawal and marches to ' + (T.backN || 'the fallback line') + '.', 0); continue; } commitArrival(q); }
+    // a division of the plan standing with no order and out of contact for idleH hours: its order was lost or refused. Before the withdrawal it goes on the reserve list where it stands,
+    // so the reserve rules can use it; after the withdrawal it marches to the fallback line. (France 1944: 363rd Division arrived on 27 July and stood at the map edge for the rest of the game.)
+    for (const F of S.forms) { if (F.s !== s || !F.active || F.dead || F.fortress || !(F.thPlan || F.thHeld) || F.order || F.contact || F.thRes) { if (F.s === s) F.thIdleT = null; continue; }
+      if (F.thIdleT == null) { F.thIdleT = S.t; continue; } if (S.t - F.thIdleT < cfg.idleH * 60) continue; F.thIdleT = null;
+      if (st.withdrawn) { fallBack(F); continue; }
+      const c = centre(F); let home = null, hd = 1e9; for (const k in T.sectors) { if (k.indexOf(':') >= 0) continue; const p = T.sectors[k].p, d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < hd) { hd = d; home = k; } } if (!home) continue;
+      F.thSec = null; F.thRes = true; F.thHome = home; F.thMin = F.stayMinStr || 0; F.stayMinStr = 0; F.stay = true; F.stayUntil = 1e9; F.thHeld = true; F.thMoveT = S.t - 1e6; st.res.push(F); note(F.n + ' stands without orders and is taken into reserve where it is.', 0); }
     if (S.t >= nextT) { nextT = S.t + cfg.tickH * 60; tick(); } };
   return S;
 }
