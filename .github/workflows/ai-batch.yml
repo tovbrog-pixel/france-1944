@@ -34,6 +34,7 @@ jobs:
       - env:
           F44_ON: ${{ inputs.enable }}
           F44_OFF: ${{ inputs.disable }}
+          F44_DECLOG: '1'   # each run also writes run-<seed>.dec.jsonl, the computer commanders' decisions (tools/declog.js); play is unchanged
         run: set -o pipefail; mkdir -p results && node tools/scenario-overlord.js 1 ${{ inputs.hours }} ${{ matrix.seed }} results/run-${{ matrix.seed }}.json | tee results/run-${{ matrix.seed }}.log
       - uses: actions/upload-artifact@v4
         if: always()   # a game that crashes now fails its job, and its log is still kept
@@ -52,6 +53,7 @@ jobs:
           mkdir -p docs/tests
           f=docs/tests/batch-$(date -u +%Y%m%d-%H%M)-${{ inputs.label }}.md
           node tools/batch-summary.js all "$f"
+          node tools/decision-report.js all "${f%.md}-decisions.md" > /dev/null || echo "decision report failed"
           mkdir -p "${f%.md}" && cp all/*.json "${f%.md}/" 2>/dev/null || true
           git config user.name "Tov Binyamin Brog"
           git config user.email "tovbrog-pixel@users.noreply.github.com"
@@ -59,3 +61,6 @@ jobs:
           git diff --cached --quiet || git commit -m "AI-vs-AI batch results (${{ inputs.label }})"
           git pull --rebase
           git push
+      - uses: actions/upload-artifact@v4   # the raw decision logs stay with the workflow run (kept 90 days), out of the repository
+        if: always()
+        with: { name: decision-logs, path: all/*.dec.jsonl, if-no-files-found: ignore }

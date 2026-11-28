@@ -297,6 +297,8 @@ if (require.main === module) {
   if (off.includes('loire')) sc.phaseLines = sc.phaseLines.filter(q => !q.loire);   // 'loire' reopens the ground south of the Loire
   if (off.includes('bound')) sc.phaseLines = sc.phaseLines.filter(q => !q.west && !q.east);   // 'bound' removes the boundary between the US and British armies
   const S = createSim(sc, -1, seed, {}); S.setup();
+  // F44_DECLOG=1: log the computer commanders' decisions to <result file>.dec.jsonl (or F44_DECLOG=<path>); read by tools/decision-report.js. Play is unchanged.
+  const DL = process.env.F44_DECLOG ? require('./declog')(S) : null;
   // F44_VP=<name>: print an objective's place, ground and whether troops can reach it, then stop
   if (process.env.F44_VP === 'sea') { const m = S.map; for (const v of S.vp) { const t = m.t[m.idx(v.x, v.y)]; if (t !== 12 && t !== 13) continue; let bd = 1e9; for (let dy = -8; dy <= 8; dy++) for (let dx = -8; dx <= 8; dx++) { const x = v.x + dx * m.cs, y = v.y + dy * m.cs; if (x < 0 || y < 0 || x >= m.w || y >= m.h) continue; const q = m.t[m.idx(x, y)]; if (q !== 12 && q !== 13) bd = Math.min(bd, Math.hypot(dx, dy) * m.cs); } console.log('  in water: ' + v.n + ' (' + v.pts + ' pts) at ' + v.x.toFixed(1) + ',' + v.y.toFixed(1) + ' terrain ' + t + ', nearest land ' + (bd > 1e8 ? 'over 8 cells' : bd.toFixed(1) + ' km')); } return; }
   if (process.env.F44_VP) { const m = S.map, v = S.vp.find(q => q.n === process.env.F44_VP), TN = Object.keys(m.T || {}); if (!v) { console.log('no objective ' + process.env.F44_VP); return; }
@@ -337,5 +339,6 @@ if (require.main === module) {
   const sec = (Date.now() - t1) / 1000;
   console.log('Milestones (held from / first entered / history): ' + MILESTONES.map(([n, d]) => n + ' ' + (held[n] || '-') + ' / ' + (took[n] || '-') + ' / ' + d.slice(5)).join('; '));
   if (process.argv[5]) fs.writeFileSync(process.argv[5], JSON.stringify({ seed, hours: g / 60, took, held, losses: S.losses, own: own(), standing: S.pol ? Object.assign({ composite: S.polComposite() }, S.pol.aud) : null }));
+  if (DL) { const dp = process.env.F44_DECLOG !== '1' ? process.env.F44_DECLOG : (process.argv[5] || 'run.json').replace(/\.json$/, '') + '.dec.jsonl'; console.log('Decision log: ' + DL.write(dp) + ' records to ' + dp); }
   console.log('Result: ' + (g / 60).toFixed(0) + ' game h in ' + sec.toFixed(1) + ' s = ' + Math.round(g * 60 / sec) + 'x real time');
 }
