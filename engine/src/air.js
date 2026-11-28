@@ -31,7 +31,7 @@ function attachAir(S) {
 
   // ---------- airfields ----------
   const planned = new Set();
-  S.buildAirfield = function (s, x, y, n) { if (S.ownAt(x, y) !== s) return null; const q = { s, x, y, n: n || 'Landing ground ' + S.nearTown(x, y), prog: 0, repair: null }; sites.push(q); S.say(s, 'Engineers to build ' + q.n + '.', 1, x, y); return q; };
+  S.buildAirfield = function (s, x, y, n) { if (S.ownAt(x, y) !== s) return null; const q = { s, x, y, n: n || 'Landing ground ' + S.townName(x, y), prog: 0, repair: null }; sites.push(q); S.say(s, 'Engineers to build ' + q.n + '.', 1, x, y); return q; };
   function fieldsTick() {   // hourly
     // fields a scenario schedules by their historical opening dates: each opens on its date once its side holds the site
     for (let i = 0; i < (sc.fieldPlan || []).length; i++) { const P = sc.fieldPlan[i]; if (planned.has(i) || S.t < P.t * 60 || S.ownAt(P.x, P.y) !== P.s) continue; planned.add(i);
@@ -81,7 +81,7 @@ function attachAir(S) {
     const order = F.subs.filter(u => !u.dead).sort((a, b) => (a.cls === 'hq' ? -1 : 0) - (b.cls === 'hq' ? -1 : 0) || (LEADCLS[b.cls] ? 1 : 0) - (LEADCLS[a.cls] ? 1 : 0));
     const op = { F, x, y, queue: order.slice(), lift: 0, t: S.t + A0.prepH * 60, night: !!opt.night }; ops.push(op);
     F.arr = null; F.trans = false; F.active = false; for (const u of F.subs) { u.active = false; u.goal = null; u.path = null; }
-    F.status = 'Preparing for the airborne lift'; S.say(F, 'Airborne operation ordered: drop near ' + S.nearTown(x, y) + '. First lift in ' + A0.prepH + ' hours.', 1, x, y);
+    F.status = 'Preparing for the airborne lift'; S.say(F, 'Airborne operation ordered: drop ' + S.nearTown(x, y) + '. First lift in ' + A0.prepH + ' hours.', 1, x, y);
     return { ok: true, aircraftNeeded: order.reduce((t, u) => t + need(u), 0), available: FL.avail };
   };
   function opsTick() {
@@ -93,7 +93,7 @@ function attachAir(S) {
       let k = 0; for (const u of batch) { const a = S.rnd() * 6.283, r = .4 + S.rnd() * 1.8 + k * .05, p = map.snap(u.mvi, op.x + Math.cos(a) * r, op.y + Math.sin(a) * r, 4) || [op.x, op.y];
         u.x = p[0]; u.y = p[1]; u.active = true; u.coh = Math.min(u.coh, .8); u.state = 'ok'; u.goal = null; u.path = null; k++; }
       F.active = true; F.x = op.x; F.y = op.y;
-      S.say(F, 'Lift ' + op.lift + ' down near ' + S.nearTown(op.x, op.y) + ': ' + batch.length + ' units, ' + used + ' aircraft.' + (op.queue.length ? ' ' + op.queue.length + ' units wait for the next lift.' : ' The whole division is on the ground.'), 1, op.x, op.y);
+      S.say(F, 'Lift ' + op.lift + ' down ' + S.nearTown(op.x, op.y) + ': ' + batch.length + ' units, ' + used + ' aircraft.' + (op.queue.length ? ' ' + op.queue.length + ' units wait for the next lift.' : ' The whole division is on the ground.'), 1, op.x, op.y);
       F.status = op.queue.length ? 'On the ground, more lifts to come' : 'On the ground and assembling';
       if (op.queue.length) op.t = S.t + A0.turnH * 60; else op.done = true; }
   }

@@ -160,6 +160,8 @@ function buildMap(sc) {
     if (lab[b] && from.has(lab[b])) return true;
     return nb(b, q => lab[q] > 0 && from.has(lab[q]));
   }
+  // is there a route at all, by the search's own rules, without running the search (needs opt.comp from compLabel with the same block)
+  m.canRoute = function (k, sx, sy, gx, gy, opt) { const s0 = m.snap(k, sx, sy, 3), g0 = m.snap(k, gx, gy, opt.grad || 4); if (!s0 || !g0) return false; const a = idx(s0[0], s0[1]), b = idx(g0[0], g0[1]); return a === b || canReach(k, opt.comp, opt.block, a, b); };
   m.findPath = function (k, sx, sy, gx, gy, opt) {
     m.pathCount++; opt = opt || {}; const fac = (opt.cross ? m.facX : m.fac)[k], block = opt.block, threat = opt.threat, rb = opt.road || 0;   // rb: extra cost on ground with no road (supply columns)
     const s0 = m.snap(k, sx, sy, 3), g0 = m.snap(k, gx, gy, opt.grad || 4); if (!s0 || !g0) return null;

@@ -42,7 +42,7 @@
     falaise: { sides: [{ free: 160 }], src: [null, { rate: 2, stock: 1.4 }], forms: [[/5th Armored|2e DB|90th Div|79th Div/, { free: 170 }], [/./, { side: 1, mul: 2.0, xp: 1.1 }]] },
   };
   for (const sc of SCENARIOS) { // every side gets corps light flak in its support pool
-    for (let s = 0; s < 2; s++) { const sd = sc.sides[s], q = (sd.sources || [])[0], nat = (sc.forms.find(f => f.s === s) || {}).nat; if (!q) continue; const k = s === 0 ? (nat === 'UK' ? 'uk_laa' : 'us_aaaw') : 'ge_flak20', n = s === 0 ? (nat === 'UK' ? 'Corps LAA Regt RA' : 'Corps AAA AW Bn') : nat === 'IT' ? 'Gruppo contraereo da 20mm' : 'Corps le. Flak-Abt'; sd.pool = (sd.pool || []).concat([{ k, n, x: q.x, y: q.y, t: 0 }]); } }
+    for (let s = 0; s < 2; s++) { const sd = sc.sides[s], q = (sd.sources || [])[0], nat = (sc.forms.find(f => f.s === s) || {}).nat; if (!q) continue; const k = nat === 'UK' ? 'uk_laa' : nat === 'US' ? 'us_aaaw' : nat === 'GE' || nat === 'IT' ? 'ge_flak20' : s === 0 ? 'us_aaaw' : 'ge_flak20', n = sc.tutorial ? sc.labels[s] + ' corps light AA' : k === 'uk_laa' ? 'Corps LAA Regt RA' : k === 'us_aaaw' ? 'Corps AAA AW Bn' : nat === 'IT' ? 'Gruppo contraereo da 20mm' : 'Corps le. Flak-Abt';   /* the flak follows the side's nation; before, the second side always drew German flak, so the tutorial's British-equipped Red force had a Flak-Abt */ sd.pool = (sd.pool || []).concat([{ k, n, x: q.x, y: q.y, t: 0 }]); } }
   for (const sc of SCENARIOS) if (FRONT[sc.id]) sc.front = FRONT[sc.id];
   for (const sc of SCENARIOS) { const t = T[sc.id]; if (!t) continue;
     if (t.sides) t.sides.forEach((o, s) => Object.assign(sc.sides[s], o || {}));
