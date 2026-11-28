@@ -2,6 +2,13 @@
 
 Tov Binyamin Brog
 
+## 28 November 2026 (fifth): theater commander helps a town under assault (asked for by France 1944)
+
+- **Rule 11 (setting `reinPts`, off by default):** a town of his own worth `reinPts` or more, under assault by at least `reinBn` (6) battalions at `reinOdds` (1.5) to one within `reinR` (6 km), gets the nearest division that is out of contact within `reinKm` (25), a reserve first; at most `reinMax` (2) to one town.
+- **Rule 9 acts sooner:** the donor's rest after a move is `coverCoolH` (24 hours; it was the 120 hours of a loan), and a division out of contact may go without regard to what its sector keeps.
+- In France 1944, 2nd SS Panzer sat 8 km from Saint-Lo while five US divisions took the town, and the town stood empty until 17 June (seed 101).
+- **Checks:** France regression baselines unchanged; command tests pass. No effect in a game without a theater commander.
+
 ## 28 November 2026: theater commander, divisions left without orders (asked for by France 1944)
 
 - **Rule 10:** a division of the theater plan that stands with no order and out of contact for `idleH` hours (6) goes on the reserve list where it stands, so the reserve rules can use it. After a general withdrawal it marches to the fallback line.

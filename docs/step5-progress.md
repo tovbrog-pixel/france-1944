@@ -843,3 +843,18 @@ Both on the shared engine with the Lines of Advance chat's changes, the August b
 | Rouen rose from 6 to 16 of 20 with the August boundary, holds on or off. | Batches 43, 44, 45. |
 | Cherbourg, Caen, Saint-Lô, Rennes, Brest and Paris kept their dates on the new engine. | Batches 44 and 45. |
 | Decision carried out: the two August holds are off by default, per Tov ("Germans should do the stopping"). `F44_ON=drive` and `F44_ON=tract` switch them back on. The batch workflow has a new `enable` input for this. | `tools/scenario-overlord.js`; `.github/workflows/ai-batch.yml`. |
+
+## A town under assault, and Saint-Lô's June leak (28 November 2026)
+
+Tov's decision, 28 November: build the theater rule.
+
+| Finding or change | Basis |
+| --- | --- |
+| Change: theater rule 11. A town of his own worth 10 points or more, under assault by six battalions or more at 1.5 to one within 6 km, gets the nearest division that is out of contact within 25 km, a reserve first; two at most. `F44_OFF=rein` switches it off. In the shared engine at 07a1d06. | `theater.js`; `set: { reinPts: 10 }`. All thresholds are game settings. |
+| Finding: in a second game on the same seed Saint-Lô fell on 17 June, while closed to the Allied AI. No German unit stood in the town from D-Day; the US 29th Division marched through it on 17 June. Batches have shown an earliest date of 14 June all along. | Observed, seed 101, `F44_ZONE=262,92,282,110`; batch summaries. |
+| Cause: rule 9 made a donor wait 120 hours after its last move and required its sector to keep six battalions of others, so nothing was free to send in the first two weeks. | `theater.js`, rule 9 as first written. |
+| Change: rule 9's donor rests 24 hours, and a division out of contact may always go. | `theater.js`, `coverCoolH`. |
+| Result, one game to 18 June: Panzer Lehr dug in at Saint-Lô from 12 June and the town stayed German. | Observed, seed 101. |
+| Caution: the rule took Panzer Lehr, which history sent against the British at Tilly in June and to the Saint-Lô sector in July. What it costs the Caen front is for batch 49 to show. | General history; inference about the cost. |
+| The rule 11 trace did not test the rule: that game lost Saint-Lô in June by the leak above. Batch 49 is its first test. | Third Saint-Lô trace. |
+| Tests: regression baselines unchanged; command tests pass. | `tools/regress.js`, `tools/test-command.js`. |
