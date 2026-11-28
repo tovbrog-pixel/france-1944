@@ -792,3 +792,17 @@ Old engine copy, before the move to the shared engine.
 | Change: Falaise itself, and the ground south of it to Argentan, stays closed until 14 August. The ground to 6 km north of the town opens on 8 August as before. `F44_OFF=tract` removes it. | `PHASES`. Totalize stopping short, Tractable on 14 August, XV Corps halted at Argentan on 13 August: general history, to verify against Stacey and Blumenson. |
 | These are calendar changes. They hold the Allied AI to the historical timetable; they do not make the German defence east of Le Mans any stronger. A human Allied player is not bound by them. | `S.phaseBlock` binds AI and staff orders only. |
 | Not traced locally: a run to mid-August takes about 75 minutes here. Batch 43 is the test. | |
+
+## Batch 43, and making the Germans do the stopping (28 November 2026)
+
+| Finding or change | Basis |
+| --- | --- |
+| Batch 43, calendar holds to 14 August: Chartres 21 August (history 18), Orléans 19 August (16), Falaise 15 August (17), Le Mans 6 August (8), Paris 20 of 20 on 23 August, Rouen 6 of 20. | `docs/tests/batch-20261128-1701-43-drive-east.md`. |
+| Tov's decision: the Germans should do the stopping. Batch 44 runs with both calendar holds off (`F44_OFF=drive,tract`). | Tov, 28 November. |
+| Finding: from 1 August the British army left its front. With the holds off, 2e DB stood at Dreux and the Polish armoured division at Damville on 6 August; Guards Armoured, 7th Armoured and seven British and Canadian infantry divisions stood at Mortagne and Laigle on 8 and 9 August; US 5th Division was near Trappes on 9 August. One German division stood in the whole zone east of Le Mans. | Observed, seed 101, `F44_ZONE=375,110,500,260`, `F44_OFF=drive,tract`. |
+| Cause: the army boundary ended on 1 August and the British AI's own objectives were closed until 8 August, so it went for open ones through the American breakout, round the German armour that faced it. | `PHASES`; staff AI objective choice. |
+| Change: the boundary runs through August. British closed west of the old line and south of Argentan and Dreux; Americans closed north of a line from Argentan to Mantes. `F44_OFF=aug` restores the 1 August end. | `PHASES`, three lines marked `aug`. The boundary through Flers and Argentan to the Seine is general history; its course here is a game setting (inference). |
+| Finding: 363rd Division arrived at the east edge on 27 July and stood there "Awaiting orders" until the end. | Observed, seed 101, `F44_FORM="363rd,51.5,56"`. |
+| Change: theater rule 10. A planned division with no order and out of contact for six hours goes on the reserve list where it stands; after a general withdrawal it marches to the fallback line, and so do arrivals after the withdrawal. In the shared engine at 7094608. | `theater.js`. Why the first order was lost is not established (not traced). |
+| Change: the empty-objective rule now starts at 10 points, which brings in Chartres, Dreux and Alençon. | `set: { coverPts: 10 }`. |
+| Historical caution: between 8 and 14 August the Germans had almost nothing east of Le Mans. What kept Third Army from Chartres until the 16th was the turn north to close the Falaise pocket. A German defence that holds Chartres to 18 August against a free Third Army would be stronger than the real one (general history; my reading). | Blumenson, to verify. |
