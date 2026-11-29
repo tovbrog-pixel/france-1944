@@ -139,7 +139,7 @@ function makeOverlord(cs) {
   // ---- German divisions. Rules (inference, Claude's): a division with a 6 June position starts there and is free to move
   // from its sourced arrival date; static infantry already on the coast holds a line at its position, dug in. A division with
   // only an arrival record enters by road at its entry point on that date. Entry points outside the window move to its edge.
-  const thPlan = [];   // the German default plan: each division's historical sector and the hour it sets out; the theater commander (engine/src/theater.js) carries it out and departs from it as the battle requires
+  const thPlan = [];   // the German default plan: each division's historical sector and the hour it sets out; the theater commander (engine/src/theater.js) carries it out and departs from it as the battle requires   // entries name the formation as built (f.n), after kampfgruppe() or regiment() renames it: the old names dropped the 265th, 266th, 275th and 353rd from the plan (audit, 29 November 2026)
   for (const d of G.divisions) {
     const p0 = d.position0606 && d.position0606.xy, a = d.arrive || {};
     if (!p0 && !(a.date && a.entry)) { log.push([d.id, 'German', 'not in the slice', '-']); continue; }
@@ -152,9 +152,9 @@ function makeOverlord(cs) {
       if (coast) { const hw = GFULL.test(d.id) ? 3 : REGT[d.id] ? 1.2 : 5, sec = d.position0606.sector; f.line = [[x - hw, y], [x + hw, y]]; f.dug = 1; f.free = 0;   /* a regiment holds its town; a division without a sourced sector holds ten kilometres */
         if (sec) { f.line = sec.map(q => W(q[0], q[1])); f.stretch = 1; const m = f.line[f.line.length >> 1]; f.x = m[0]; f.y = m[1]; } }   /* a coast division with a sourced sector starts spread along the whole of it */
       else f.free = fr;
-      if (GDEST[d.id]) { thPlan.push({ f: d.name, sec: GDEST[d.id], t: Math.max(.5, fr) }); f.stay = 1; f.stayUntil = hrs(HOLD_UNTIL, 0); f.stayMinStr = .45; }
+      if (GDEST[d.id]) { thPlan.push({ f: f.n, sec: GDEST[d.id], t: Math.max(.5, fr) }); f.stay = 1; f.stayUntil = hrs(HOLD_UNTIL, 0); f.stayMinStr = .45; }
       if (coast) { f.stay = 1; f.stayUntil = hrs(HOLD_UNTIL, 0); f.stayMinStr = .45; }
-      if (GFALL[d.id]) { const q = GFALL[d.id]; thPlan.push({ f: d.name, sec: q.at, t: hrs(q.date, q.h) }); }
+      if (GFALL[d.id]) { const q = GFALL[d.id]; thPlan.push({ f: f.n, sec: q.at, t: hrs(q.date, q.h) }); }
       if (GSTAY.test(d.id)) f.stay = 1;
       if (GFORT[d.id]) { const L = GFORT[d.id].map(q => W(q[0], q[1])), m = L[L.length >> 1]; f.line = L; f.stretch = 1; f.x = m[0]; f.y = m[1]; f.dug = 1; f.free = 0; f.stay = 1; f.stayUntil = 0; f.stayMinStr = 0; f.fortress = 1; }
       if (d.id === 'ge-festung-cherbourg') { f.stay = 1; f.stayUntil = 0; f.stayMinStr = 0; f.fortress = 1; }   // the fortress garrison stays in the port and does not fall back out of it (von Schlieben held the fortress to 26 June; general history). Before this it fell back three kilometres under pressure and the port counted as lost
@@ -162,7 +162,7 @@ function makeOverlord(cs) {
     } else {
       const [x, y] = clampIn(W(a.entry.xy[0], a.entry.xy[1])), dest = GDEST[d.id] && Q[GDEST[d.id]], t = Math.max(1, hrs(a.date, 12) - (dest ? marchH(d.tpl, a.entry.xy, dest) : 0));
       const f = divForm({ tpl: d.tpl, s: 1, n: d.name, cmd, ag: .5, sk: .65, xp: xpOf(d), regs, x, y }); f.gid = d.id; f.arr = { t, mode: 'road' };
-      if (GDEST[d.id]) { thPlan.push({ f: d.name, sec: GDEST[d.id], t: t + 1 }); f.stay = 1; f.stayUntil = hrs(HOLD_UNTIL, 0); f.stayMinStr = .45; }
+      if (GDEST[d.id]) { thPlan.push({ f: f.n, sec: GDEST[d.id], t: t + 1 }); f.stay = 1; f.stayUntil = hrs(HOLD_UNTIL, 0); f.stayMinStr = .45; }
       forms.push(f); log.push([d.id, 'German', 'road entry', t.toFixed(0)]);
     }
   }
