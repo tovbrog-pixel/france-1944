@@ -262,6 +262,13 @@ function createSim(sc, player, seed, opt) {
     else { const u = mkSub(F, it.k, it.n, it.size || 1, it.x, it.y); const p = u.mv === 'ship' ? [it.x, it.y] : (map.snap(u.mvi, it.x, it.y, 6) || [it.x, it.y]); u.x = p[0]; u.y = p[1]; u.active = true; u.pool = it; it.sub = u; F.subs.push(u); F.stock += u.size * 2 * (F.cap > 0 ? F.stock / F.cap : 1); F.cap += u.size * 2; }   /* a battalion from the pool brings its own load at the division's present level: attaching it raised the division's capacity alone, so the supply bar fell with the clock stopped (fix A5) */
     it.F = F; it.sub.fm = null; it.sub.fmT = 0; if (F.order) F.order.slots = null; if (it.sub.cls === 'eng') F.needEng = false; return true;
   };
+  // a ship from the pool stays at sea: before a formation leaves the map (road or rail move, airborne lift, refit) each of its ships passes to the
+  // nearest other formation of its side on the map. Before this, Overlord's battleships went off with an airborne division and came back inland (audit, 29 November 2026)
+  S.keepShipsAtSea = function (F) {
+    for (const u of F.subs.slice()) { if (u.dead || u.mv !== 'ship' || !u.pool) continue; let best = null, bd = 1e9;
+      for (const G of S.forms) { if (G === F || G.s !== F.s || G.dead || !G.active || G.refitting) continue; const d = Math.hypot(G.cx - u.x, G.cy - u.y); if (d < bd) { bd = d; best = G; } }
+      if (best) { S.attach(best, u.pool); u.active = true; } }
+  };
   // a formation whose only fighting battalions hold a bridgehead takes them back for a new order; before, every order was refused for want of fighting units
   function releaseBridgehead(F) { if (leads(F).length) return; let n = 0, xn = ''; for (const X of S.xings) if (X.F === F && !X.q.length) for (const u of X.landed) if (u.active && !u.dead && u.det) { u.det = null; u.slot = null; u.goal = null; u.path = null; u.needPath = true; u.xs = null; n++; xn = X.n; } if (n) say(F, (n === 1 ? 'The battalion' : 'The ' + n + ' battalions') + ' holding the bridgehead over the ' + xn + (n === 1 ? ' comes' : ' come') + ' back under command for the new order.', 1); }
   function canComply(F, O) {

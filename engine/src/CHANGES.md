@@ -2,6 +2,13 @@
 
 Tov Binyamin Brog
 
+## 29 November 2026 (third): ships stay at sea; theater plan entries that match nothing are reported (audit findings 1 and 2)
+
+- **Ships stay at sea (`S.keepShipsAtSea`, sim.js):** before a formation leaves the map by road or rail (transport.js), by airborne lift or for refit (air.js), each pool ship it holds passes to the nearest other formation of its side on the map. Before this, a battleship attached to an airborne division went off the map with it and came back on land: Overlord seed 101, USS Texas and Arkansas on bocage from hour 324; seed 105, HMS Ajax and HMS Belfast from hour 411.
+- **Unmatched theater plan entries:** the theater commander now writes a console warning for a plan entry naming a division or sector that does not exist. Before this, such entries vanished without a word. Play is unchanged.
+
+**Checks.** France 1944's regression suite matches its baseline on all nine scenarios; command tests pass; Exercise Cumberland on seed 79: Blue 50, Red 30, Carthage at hour 8. Overlord seeds 101 and 105 to hour 420: no ship on a land cell in any hour (377 and 580 ship-hours ashore before, to hour 700). Sarn Corridor: regression fingerprints identical to the engine before this change; corridor scenario, 200 hours, seed 12345, identical result file; no plan warnings.
+
 ## 29 November 2026 (second): theater commander, sector holders retake objectives (rule 13) and town garrisons (rule 14), asked for by France 1944
 
 - **Rule 13 (settings `holdCA`, off by default, and `holdCAKm`, 10):** a division holding a sector counterattacks an objective of its own side that the enemy took within the last `caLostH` hours, within 10 km of its sector point. It uses rule 6's tests: strength `caStr`, rest `caRestH`, odds `caOdds`. If the attempt fails, it returns to its line. Decision log kind `hca`.

@@ -50,6 +50,7 @@ function attachTheater(S) {
   const cfg = Object.assign({}, THEATER, T.set || {}), s = T.s, es = 1 - s, who = T.n || 'Theater command';
   const st = { res: [], log: [], turnedAt: null, withdrawn: false, moves: 0 }; S.theater = st;
   const fByN = {}; for (const F of S.forms) if (F.s === s) fByN[F.n] = F;
+  for (const q of T.plan || []) if (!fByN[q.f] || !T.sectors[q.sec]) console.warn('Theater plan entry skipped: ' + (!fByN[q.f] ? 'no division named ' + q.f : 'no sector ' + q.sec) + ' (side ' + s + ')');   // a misnamed entry used to vanish without a word (audit, 29 November 2026)
   const plan = (T.plan || []).map(q => ({ F: fByN[q.f], sec: q.sec, t: q.t, done: false })).filter(q => q.F && T.sectors[q.sec]).sort((a, b) => a.t - b.t);
   // divisions the scenario told to hold: the commander now decides when that ends
   for (const F of S.forms) if (F.s === s && F.stay && F.stayUntil) { F.stayUntil = 1e9; F.thHeld = true; }
