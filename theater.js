@@ -15,6 +15,10 @@
 //  11. A town of his own under assault at long odds gets the nearest division that is out of contact (reinPts; off unless the scenario sets it).
 //  12. A reserve below commitStr of its strength is refitting: no rule sends it into a sector until replacements bring it back above that
 //      line, and a division taken into reserve under rule 10 at that strength starts unrested.
+//  13. A division holding a sector counterattacks an objective of his own that the enemy has just taken within holdCAKm of the sector, under the
+//      tests of rule 6 (strength, rest, odds); it goes back to its line if the attempt fails (holdCA; off unless the scenario sets it).
+//  14. Town garrisons named by the scenario (garrisons): battalions of a division are detached at the start to hold a town while it is his,
+//      and rejoin their division 6 hours after the town falls.
 // He knows only the enemy units his troops have seen in the last seenH hours.
 // He acts only on the side the computer plays. Every threshold below is a game setting for balance testing.
 const THEATER = {
@@ -32,6 +36,8 @@ const THEATER = {
   flankKm: 12, flankR: 6, flankBn: 5, stepKm: 10, stepCoolH: 48,   // enemy behind a division: where to look, how many battalions, how far to step back
   turnKm: 35, turnBn: 8, frontKm: 30,   // the line is turned when this many enemy battalions stand this far beyond the front
   reliefNeed: 2,                // an infantry division relieves a mobile one only while the sector is under less pressure than this
+  garrisons: [],                // rule 14: [{ vp: town, f: division name, match: battalion name pattern, n: battalions }]
+  holdCA: 0, holdCAKm: 10,      // rule 13: a sector holder's counterattack on an objective lost within this distance of its sector point (off unless the scenario sets holdCA)
   caKm: 25, caLostH: 72, caRestH: 24, caOdds: .8, caStr: .6, caLastH: 36,   // counterattacks: reach, how recently the town fell, rest needed, enemy strength as a share of ours, and how long the attempt lasts
   looseKm: 12, looseBn: 4, looseDeep: 10, blockKm: 80, blockAhead: 40,   // enemy loose behind the front: distance from any of our troops, strength, depth beyond the front, and how far a blocker may come
   reinPts: 0, reinR: 6, reinBn: 6, reinOdds: 1.5, reinKm: 25, reinQuiet: 4, reinMax: 2,   // a town under assault: its value, the radius counted, the enemy battalions and odds that call for help, how far help may come, how clear of the enemy the helper must be, and how many may be sent (off unless the scenario sets reinPts)
@@ -83,6 +89,14 @@ function attachTheater(S) {
     if (bp && bd > 6) S.issueOrder(F, [], [[bp[0][0] - bp[1][0] * 5, bp[0][1] - bp[1][1] * 5], [bp[0][0] + bp[1][0] * 5, bp[0][1] + bp[1][1] * 5]], { free: true, stretch: true, then: 'hold' }); }
   const fit = F => S.strength(F) >= cfg.commitStr;   // rule 12
   function tick() {
+    // rule 14: town garrisons from the scenario
+    if (!st.gar) st.gar = (cfg.garrisons || []).map(g => Object.assign({}, g));
+    for (const g of st.gar) { const v = S.vp.find(q => q.n === g.vp); if (!v || g.out) continue;
+      if (!g.F) { const F = fByN[g.f]; if (!F || F.dead || !F.active || v.own !== s) continue; const re = new RegExp(g.match || '.'), idx = [];
+        F.subs.forEach((u, i) => { if (idx.length < (g.n || 2) && u.active && !u.dead && u.cls !== 'hq' && re.test(u.n)) idx.push(i); });
+        if (S.detach(F, idx, v.x, v.y)) { g.F = F; g.idx = idx; dl({ kind: 'event', act: 'garrison', f: F.n, tgt: v.n, x: { bn: idx.length } }); note(F.n + ' puts ' + idx.length + ' battalions into ' + v.n + ' as its garrison.', 0); } continue; }
+      if (v.own === s) { g.lostT = 0; continue; } if (!g.lostT) g.lostT = S.t;
+      if (S.t - g.lostT >= 360) { g.out = true; if (!g.F.dead) S.rejoin(g.F, g.idx); dl({ kind: 'event', act: 'garrisonOut', f: g.F.n, tgt: v.n }); note('The garrison of ' + v.n + ' rejoins ' + g.F.n + '.', 0); } }
     const live = S.forms.filter(F => F.s === s && F.active && !F.dead && F.thHeld && F.stay);
     // reserves: commit where the front needs them
     st.res = st.res.filter(G => !G.dead && G.thRes && G.stay);   // a division on a road or rail move is inactive for the moment and stays on the list
@@ -107,12 +121,21 @@ function attachTheater(S) {
     for (const F of S.forms) { if (F.s !== s || !F.thCA) continue; const q = F.thCA;   // attempts in progress
       if (F.dead) { F.thCA = null; continue; } if (q.v.own === s || S.t - q.t > cfg.caLastH * 60 || S.strength(F) < .4) { const won = q.v.own === s; F.thCA = null; if (!F.stay) continue;
         if (won) { const key = 'ca:' + q.v.n; if (!T.sectors[key]) { const b = F.thBackCA || [ax[0] / al, ax[1] / al]; T.sectors[key] = { n: q.v.n, p: [q.v.x, q.v.y], line: [[q.v.x - b[1] * 6, q.v.y + b[0] * 6], [q.v.x + b[1] * 6, q.v.y - b[0] * 6]], back: b }; } hold(F, key); note(F.n + ' has retaken ' + q.v.n + ' and holds it.', 2); }
+        else if (q.held && T.sectors[q.home]) { hold(F, q.home); note(F.n + ' breaks off the counterattack on ' + q.v.n + ' and returns to its line.'); }
         else { reserve(F, q.home); note(F.n + ' breaks off the counterattack on ' + q.v.n + '.'); } } }
     for (const F of st.res.slice()) { if (!F.active || S.strength(F) < cfg.caStr || S.t - (F.thMoveT || 0) < cfg.caRestH * 60) continue; const c = centre(F), mine = F.subs.filter(fights).reduce((a, u) => a + u.str, 0); let best = null, bs = 0, nc = 0, odds = null;
       for (const [v, t0] of lost) { if (S.t - t0 > cfg.caLostH * 60) continue; const d = Math.hypot(v.x - c[0], v.y - c[1]); if (d > cfg.caKm) continue; const ce = count(es, v.x, v.y, 5), od = ce / Math.max(.1, mine); nc++; if (odds == null || od < odds) odds = od; if (ce > mine * cfg.caOdds) continue; const sc0 = v.pts - d * .3; if (sc0 > bs) { bs = sc0; best = v; } }
       const caGo = !!(best && S.autoOrder(F, best.x, best.y, true));
       if (nc) { const v0 = best; dl({ kind: 'ca', f: F.n, act: caGo ? 'attack' : best ? 'fail' : 'none', tgt: best ? best.n : null, x: { cands: nc, odds, str: S.strength(F) }, later: () => ({ retaken: v0 ? (v0.own === s ? 1 : 0) : null, str: F.dead ? 0 : F.active ? S.strength(F) : null }) }); }
       if (caGo) { st.res = st.res.filter(G => G !== F); F.thRes = false; F.thCA = { v: best, t: S.t, home: F.thHome }; F.thBackCA = T.sectors[F.thHome].back; F.thMoveT = S.t; st.moves++; note(F.n + ' counterattacks to retake ' + best.n + '.', 2); } }
+    // rule 13: a sector holder retakes an objective lost close to its own sector, under the same tests as a reserve
+    if (cfg.holdCA) for (const F of S.forms) { if (F.s !== s || F.dead || !F.active || !F.thHeld || !F.stay || F.thRes || F.thCA || F.fortress || !F.thSec || !T.sectors[F.thSec]) continue;
+      if (S.strength(F) < cfg.caStr || S.t - (F.thMoveT || 0) < cfg.caRestH * 60) continue; const sp = T.sectors[F.thSec].p, mine = F.subs.filter(fights).reduce((a, u) => a + u.str, 0); let best = null, bs = 0, nc = 0, odds = null;
+      for (const [v, t0] of lost) { if (S.t - t0 > cfg.caLostH * 60 || Math.hypot(v.x - sp[0], v.y - sp[1]) > cfg.holdCAKm) continue; if (S.forms.some(G => G.thCA && G.thCA.v === v)) continue;
+        const ce = count(es, v.x, v.y, 5), od = ce / Math.max(.1, mine); nc++; if (odds == null || od < odds) odds = od; if (ce > mine * cfg.caOdds) continue; const sc0 = v.pts - Math.hypot(v.x - sp[0], v.y - sp[1]) * .3; if (sc0 > bs) { bs = sc0; best = v; } }
+      if (!nc) continue; const go = !!(best && S.autoOrder(F, best.x, best.y, true)), v0 = best;
+      dl({ kind: 'hca', f: F.n, act: go ? 'attack' : best ? 'fail' : 'none', tgt: best ? best.n : null, x: { cands: nc, odds, str: S.strength(F) }, later: () => ({ retaken: v0 ? (v0.own === s ? 1 : 0) : null, str: F.dead ? 0 : F.active ? S.strength(F) : null }) });
+      if (go) { F.thCA = { v: best, t: S.t, home: F.thSec, held: 1 }; F.thBackCA = T.sectors[F.thSec].back; F.thMoveT = S.t; st.moves++; note(F.n + ' leaves its line to retake ' + best.n + '.', 2); } }
     // enemy loose behind the front: block the next town on his road
     if (hasAxis) { const ours = S.subs.filter(u => u.s === s && fights(u)); let lead = null, ld = -1e9;
       const fr = live.filter(F => F.thSec).map(F => centre(F)).map(c => dep(c[0], c[1])).sort((a, b) => a - b), dG = fr.length ? fr[Math.floor(fr.length / 2)] : null;

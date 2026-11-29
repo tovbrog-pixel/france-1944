@@ -2,6 +2,14 @@
 
 Tov Binyamin Brog
 
+## 29 November 2026 (second): theater commander, sector holders retake objectives (rule 13) and town garrisons (rule 14), asked for by France 1944
+
+- **Rule 13 (settings `holdCA`, off by default, and `holdCAKm`, 10):** a division holding a sector counterattacks an objective of its own side that the enemy took within the last `caLostH` hours, within 10 km of its sector point. It uses rule 6's tests: strength `caStr`, rest `caRestH`, odds `caOdds`. If the attempt fails, it returns to its line. Decision log kind `hca`.
+- **Rule 14 (setting `garrisons`, empty by default):** the scenario names a town, a division, a battalion name pattern and a count. At the first tick the commander detaches those battalions to hold the town (`S.detach`). Six hours after the town falls, they rejoin their division (`S.rejoin`). Decision log events `garrison` and `garrisonOut`.
+- **Why:** France 1944's trace of Caen (29 November) found 21st Panzer holding a line about 4 km north of an empty town. 3rd Division walked in 14 to 25 hours after landing in every seed traced, and no rule sent anyone back. Two of 21st Panzer's Panzergrenadier battalions in the town kept Caen German to hour 48 in 8 of 8 seeds, against 1 of 8 without them.
+
+**Checks.** France 1944's regression suite matches its baseline on all nine scenarios; command tests pass; Exercise Cumberland on seed 79: Blue 50, Red 30, Carthage at hour 8. Sarn Corridor: regression fingerprints identical to the engine before this change; corridor scenario, 200 hours, seed 12345, identical result file. Both rules are off unless a scenario sets them.
+
 ## 29 November 2026: theater commander, wrecks refit in reserve (rule 12, asked for by France 1944)
 
 - **Rule 12 (setting `commitStr`, 0.35):** a reserve below 35 percent strength refits. The reserve rule, the blocking rule, the empty-town rule and the town-assault rule pass it over until replacements bring it back above that line. A division taken into reserve under rule 10 at that strength starts unrested. Its decision log records the choice as `refit`.
