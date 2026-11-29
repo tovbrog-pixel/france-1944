@@ -19,6 +19,7 @@ const BINS = {   // decision point -> situation key
   reserve: x => ['pressure ' + bin(x.maxN, NEED), 'km ' + bin(x.dist, KM), 'home ' + bin(x.homeN, [.6]), 'str ' + bin(x.str, STR), 'rested ' + bin(x.restH, [24])].join(', '),
   lend: x => 'worst ' + bin(x.worstN, [3, 5, 8]),
   ca: x => ['targets ' + bin(x.cands, [2]), 'odds ' + bin(x.odds, [.4, .8, 1.5]), 'str ' + bin(x.str, STR)].join(', '),
+  hca: x => ['targets ' + bin(x.cands, [2]), 'odds ' + bin(x.odds, [.4, .8, 1.5]), 'str ' + bin(x.str, STR)].join(', '),   // rule 13, a sector holder's counterattack
   step: x => ['behind ' + bin(x.eb, [5, 10, 20]), 'ratio ' + bin(x.eb / (x.ob + .1), [1, 2, 4])].join(', '),
   corps: x => ['supply ' + bin(x.sup, [.3, .6]), 'km ' + bin(x.d, [10, 25, 50, 90]), 'divisions ' + bin(x.kids, [3])].join(', ')
 };
