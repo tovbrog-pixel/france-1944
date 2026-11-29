@@ -2,6 +2,15 @@
 
 Tov Binyamin Brog
 
+## 29 November 2026: theater commander, wrecks refit in reserve (rule 12, asked for by France 1944)
+
+- **Rule 12 (setting `commitStr`, 0.35):** a reserve below 35 percent strength refits. The reserve rule, the blocking rule, the empty-town rule and the town-assault rule pass it over until replacements bring it back above that line. A division taken into reserve under rule 10 at that strength starts unrested. Its decision log records the choice as `refit`.
+- **Why:** France 1944's batch decisions-1 logged 2,909 commitments from reserve at an average strength of 9 percent. A trace of seeds 101 and 105 to hour 700 found the loop: the reserve rule sent a wreck to a sector, the engine refused the order below 28 percent (`canComply`, for commanders with aggression under 0.82) and marked it spent, and rule 10 took it back into reserve as rested 6 hours later. Seed 105 sent the 77th Division 34 times and the 17th SS Panzer Grenadier Division 28 times; 73 of its 74 commitments were below 28 percent.
+- **Log:** rule 10 now writes its own `assign` record when it takes a division into reserve; before, those entries went unlogged.
+- **Setting:** 0.35 is a game setting (inference), placed above the 0.28 refusal line so a division does not cross it on the march.
+
+**Checks.** France 1944's regression suite matches its baseline on all nine scenarios; command tests pass; Exercise Cumberland on seed 79: Blue 50, Red 30, Carthage at hour 8. Overlord, seed 105, to hour 700: no commitments from reserve, against 74 before. Sarn Corridor: regression fingerprints identical to the engine before this change; corridor scenario, 200 hours, seed 12345, identical result file.
+
 ## 28 November 2026 (fifth): theater commander helps a town under assault (asked for by France 1944)
 
 - **Rule 11 (setting `reinPts`, off by default):** a town of his own worth `reinPts` or more, under assault by at least `reinBn` (6) battalions at `reinOdds` (1.5) to one within `reinR` (6 km), gets the nearest division that is out of contact within `reinKm` (25), a reserve first; at most `reinMax` (2) to one town.
