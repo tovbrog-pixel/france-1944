@@ -103,6 +103,7 @@ function attachTransport(S) {
     opt = opt || {}; if (opt.tactical || !F.active || F.dead) return issueTactical(F, path, line, opt);
     const old = cols.find(c => c.F === F && c.ph !== 'done'); if (old) { old.ph = 'done'; }
     const plan = S.planMove(F, path, line); if (!plan) return issueTactical(F, path, line, opt);
+    S.keepShipsAtSea(F);   // its ships stay at sea (sim.js)
     const a = alive(F), nMotor = a.filter(u => u.mv !== 'foot').length, staff = (25 + 70 * (1 - F.cmd.sk)) * (1 + (S.rnd() - .3) * .25);
     const walk = Math.hypot(net.x[plan.r.nodes[0]] - plan.from[0], net.y[plan.r.nodes[0]] - plan.from[1]) / (plan.mode === 'foot' ? T0.footKmh : 15) * 60;
     const prep = staff + walk + (plan.mode === 'rail' ? T0.railLoadMin * (1.25 - .5 * F.cmd.sk) * plan.ramps : T0.formMin);

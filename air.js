@@ -78,7 +78,7 @@ function attachAir(S) {
     opt = opt || {}; const s = F.s, FL = fleet[s]; if (!FL) return { ok: false, why: 'no troop carrier fleet' };
     if (F.active && !F.dead) return { ok: false, why: F.n + ' is in action; withdraw it first' };
     if (F.refitT && S.t < F.refitT) return { ok: false, why: F.n + ' is refitting until ' + S.clock(F.refitT) };
-    const order = F.subs.filter(u => !u.dead).sort((a, b) => (a.cls === 'hq' ? -1 : 0) - (b.cls === 'hq' ? -1 : 0) || (LEADCLS[b.cls] ? 1 : 0) - (LEADCLS[a.cls] ? 1 : 0));
+    S.keepShipsAtSea(F); const order = F.subs.filter(u => !u.dead).sort((a, b) => (a.cls === 'hq' ? -1 : 0) - (b.cls === 'hq' ? -1 : 0) || (LEADCLS[b.cls] ? 1 : 0) - (LEADCLS[a.cls] ? 1 : 0));
     const op = { F, x, y, queue: order.slice(), lift: 0, t: S.t + A0.prepH * 60, night: !!opt.night }; ops.push(op);
     F.arr = null; F.trans = false; F.active = false; for (const u of F.subs) { u.active = false; u.goal = null; u.path = null; }
     F.status = 'Preparing for the airborne lift'; S.say(F, 'Airborne operation ordered: drop ' + S.nearTown(x, y) + '. First lift in ' + A0.prepH + ' hours.', 1, x, y);
@@ -98,7 +98,7 @@ function attachAir(S) {
       if (op.queue.length) op.t = S.t + A0.turnH * 60; else op.done = true; }
   }
   // take an airborne division out of the line to refit in England
-  S.withdrawToRefit = function (F) { F.active = false; F.order = null; for (const u of F.subs) { u.active = false; u.goal = null; u.path = null; } F.refitT = S.t + A0.refitDays * 1440; F.refitting = true; F.status = 'Refitting in England'; S.say(F, 'Withdrawn to refit in England; ready again ' + S.clock(F.refitT) + '.', 1); };
+  S.withdrawToRefit = function (F) { S.keepShipsAtSea(F); F.active = false; F.order = null; for (const u of F.subs) { u.active = false; u.goal = null; u.path = null; } F.refitT = S.t + A0.refitDays * 1440; F.refitting = true; F.status = 'Refitting in England'; S.say(F, 'Withdrawn to refit in England; ready again ' + S.clock(F.refitT) + '.', 1); };
   function refitTick() { for (const F of S.forms) if (F.refitting && S.t >= F.refitT) { F.refitting = false; for (const u of F.subs) if (!u.dead) { u.str = Math.max(u.str, .9); u.coh = 1; } F.status = 'Ready for an airborne operation'; S.say(F, 'Refit complete; ready for an airborne operation.', 1); } }
   // land supply at a forward airfield; it becomes a supply source there
   S.airlift = function (s, x, y, aircraft) {
