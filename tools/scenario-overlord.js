@@ -11,6 +11,21 @@ const WIN = { x0: 30, y0: 110, w: 600, h: 330 };
 const START = '1944-06-06T00:00', END = '1944-09-01T00:00';
 const hrs = (date, hh) => (Date.parse(date + 'T' + String(hh == null ? 12 : hh).padStart(2, '0') + ':00Z') - Date.parse(START + 'Z')) / 3.6e6;
 const W = (x, y) => [+(x - WIN.x0).toFixed(2), +(y - WIN.y0).toFixed(2)];   // slice km -> window km
+// Bridges the Germans blew in 1944, and three they had charged but lost intact (research doc claude/France_1944_Bridge_Demolitions_Research.md, Tov, 30 November).
+// Each position is the map's own bridge at that town, so the override always matches (window km, read from map.js's bridge list; which map bridge
+// stands for which historical one is an inference). wired, repairH and own are game settings (inference). Test switch F44_ON=blow, off by default.
+const BLOWN = [
+  [269.2, 80.2, { wired: .9, own: 1, repairH: 12, name: 'Douve causeway bridge No. 2, Carentan' }],   // blown 8 June (Harrison, Utah Beach to Cherbourg)
+  [324.9, 97.9, { wired: .9, own: 1, repairH: 24, name: 'Orne railway bridge, Caen' }],   // blown by German sappers 10 July, bridged on its piers 18-19 July (IWM A70 96-1; CMEA); the map's west Caen crossing stands for it
+  [269.5, 95.2, { wired: .9, own: 1, repairH: 12, name: 'Vire bridge, Pont-Hebert' }],   // gone when US troops reached it in July (search result; verify against Blumenson)
+  [266.0, 163.5, { wired: .9, own: 1, repairH: 12, name: 'Selune bridge, Saint-Hilaire-du-Harcouet' }],   // demolished (Blumenson, Breakout and Pursuit)
+  [301.1, 195.8, { wired: .6, own: 1, repairH: 12, name: 'Mayenne bridges, Mayenne' }],   // two of three blown, the main bridge taken intact 5 August (Blumenson); one map crossing, so .6
+  [289.3, 219.3, { wired: .9, own: 1, repairH: 12, name: 'Mayenne bridges, Laval' }],   // destroyed (Blumenson)
+  [360.0, 232.3, { wired: .9, own: 1, repairH: 12, name: 'Sarthe bridges, Le Mans' }],   // Sarthe bridged near Le Mans 9 August (Blumenson ch. XXVIII)
+  [226.2, 310.7, { wired: .9, own: 1, repairH: 24, name: 'Loire bridges, Nantes' }],   // blown with the port before the Germans left; FFI and US troops entered 12 August (Musee de l'Ordre de la Liberation)
+  [332.1, 89.9, { wired: .3, own: 1, repairH: 12, name: 'Benouville and Ranville bridges' }],   // charged, taken intact by 6th Airborne 6 June (general history)
+  [250.5, 153.5, { wired: .3, own: 1, repairH: 12, name: 'Selune bridge, Pontaubault' }],   // taken intact 31 July (Blumenson)
+  [523.0, 145.1, { wired: .3, own: 1, repairH: 24, name: 'Seine bridges, Paris' }] ];   // prepared for demolition and never blown, 25 August (Blumenson ch. XXIX)
 const clampIn = p => [Math.min(WIN.w - 1.5, Math.max(1.5, p[0])), Math.min(WIN.h - 1.5, Math.max(1.5, p[1]))];
 
 // beaches, drop zones and objectives in slice km, converted from latitude and longitude with pyproj (EPSG:4326 -> 2154)
@@ -257,7 +272,7 @@ function makeOverlord(cs) {
     //  The British rate (which also serves Canadian and Polish divisions) and every experience level are game settings (inference). The French division draws on the US pool
     repl: { pools: [{ k: 'us', n: 'US replacement system', s: 0, nat: ['US'], perDay: [{ from: 48, n: 2.8 }], xp: .85 },
       { k: 'cw', n: 'British and Canadian reinforcement groups', s: 0, nat: ['UK'], perDay: [{ from: 48, n: 1.2 }], xp: .9 },
-      { k: 'ge', n: 'Replacement Army drafts', s: 1, perDay: [{ from: 0, n: .16 }], xp: .8 }] }, theater: theaterOf(thPlan), politics: { reviews: [hrs('1944-07-25', 6), hrs('1944-08-22', 6)] }, forest: [], rough: [], marsh: [], bridges: !(process.env.F44_ON || '').split(',').includes('vau') ? [] : [[328.8, 95.2, { wired: .9, own: 1, repairH: 12, name: 'Orne bridge, Caen (east)' }], [324.9, 97.9, { wired: .9, own: 1, repairH: 12, name: 'Orne bridge, Caen (west)' }]],   /* the Orne bridges between Caen and Vaucelles, wired for demolition: before this no bridge in Overlord was wired (audit, 29 November). Settings are game choices (inference); on only with F44_ON=vau */ vp, ports, beach, weather, sides, forms, front: { all: 1 }, thin: undefined, halt: undefined, mines: undefined,
+      { k: 'ge', n: 'Replacement Army drafts', s: 1, perDay: [{ from: 0, n: .16 }], xp: .8 }] }, theater: theaterOf(thPlan), politics: { reviews: [hrs('1944-07-25', 6), hrs('1944-08-22', 6)] }, forest: [], rough: [], marsh: [], bridges: (!(process.env.F44_ON || '').split(',').includes('vau') ? [] : [[328.8, 95.2, { wired: .9, own: 1, repairH: 12, name: 'Orne bridge, Caen (east)' }], [324.9, 97.9, { wired: .9, own: 1, repairH: 12, name: 'Orne bridge, Caen (west)' }]]).concat((process.env.F44_ON || '').split(',').includes('blow') ? BLOWN : []),   /* the Orne bridges between Caen and Vaucelles, wired for demolition: before this no bridge in Overlord was wired (audit, 29 November). Settings are game choices (inference); on only with F44_ON=vau */ vp, ports, beach, weather, sides, forms, front: { all: 1 }, thin: undefined, halt: undefined, mines: undefined,
     brief: ['Land the six assault divisions and three airborne divisions, join the beachheads, take Caen and Cherbourg, break out into Brittany and drive to the Seine.',
       'Throw the landings back while the beachhead is shallow. Hold Caen and the bocage, bring up the panzer divisions, and keep the Allies out of the ports.'],
     hist: 'Historically Caen held until 9 July and Cherbourg fell on 26-27 June. Operation Cobra broke out at St-Lo on 25 July, the Falaise pocket closed on 19-21 August, Paris was liberated on 25 August, and the Allies stood on the Seine by the end of the month.' });
