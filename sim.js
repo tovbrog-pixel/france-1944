@@ -920,8 +920,28 @@ function createSim(sc, player, seed, opt) {
   function bridgeTick() {
     for (const b of map.bridges) { if (b.gone) continue;
       if (b.intact) { if (b.wired > 0 && !b.rolled) { for (const e of S.subs) if (e.active && !e.dead && e.s !== b.own && e.cls !== 'hq' && e.cls !== 'art' && Math.hypot(e.x - b.x, e.y - b.y) < 1) { b.rolled = true; if (rnd() < b.wired) { map.setBridge(b, false); S.ev.push({ k: 'bridge', b, blown: true }); say(e.f, 'The enemy has blown the ' + b.name + ' in our faces.', 2, b.x, b.y); say(b.own, 'The ' + b.name + ' has been demolished.', 1, b.x, b.y); for (const u of S.subs) if (u.goal) u.needPath = true; } else if (b.wired > .3) say(e.f, 'The ' + b.name + ' is in our hands intact.', 1, b.x, b.y); break; } } }
-      else { let eng = null, enemy = false; for (const u of S.subs) if (u.active && !u.dead && Math.hypot(u.x - b.x, u.y - b.y) < 1.2) { if (u.cls === 'eng' && !eng) eng = u; } if (eng) { for (const u of S.subs) if (u.active && !u.dead && u.s !== eng.s && u.cls !== 'hq' && Math.hypot(u.x - b.x, u.y - b.y) < 1) enemy = true; if (!enemy) { b.work += 5 / (b.repairH * 60) * (.4 + .6 * eng.str); if (b.work >= 1) { map.setBridge(b, true); b.wired = 0; S.ev.push({ k: 'bridge', b, blown: false }); say(eng.f, 'The ' + b.name + ' is open to traffic.', 2, b.x, b.y); for (const u of S.subs) { u.noPath = false; u.detour = 0; if (u.goal) u.needPath = true; } for (const F of S.forms) if (F.bridge === b) { F.bridge = null; F.halt = false; if (F.order) F.order.bestT = S.t; } } } } }
+      else { let eng = null, enemy = false; for (const u of S.subs) if (u.active && !u.dead && Math.hypot(u.x - b.x, u.y - b.y) < (u.engJob === b ? 1.7 : 1.2)) { if (u.cls === 'eng' && !eng) eng = u; } if (eng) { for (const u of S.subs) if (u.active && !u.dead && u.s !== eng.s && u.cls !== 'hq' && Math.hypot(u.x - b.x, u.y - b.y) < 1) enemy = true; if (!enemy) { b.work += 5 / (b.repairH * 60) * (.4 + .6 * eng.str); if (b.work >= 1) { map.setBridge(b, true); b.wired = 0; S.ev.push({ k: 'bridge', b, blown: false }); say(eng.f, 'The ' + b.name + ' is open to traffic.', 2, b.x, b.y); for (const u of S.subs) { u.noPath = false; u.detour = 0; if (u.goal) u.needPath = true; } for (const F of S.forms) if (F.bridge === b) { F.bridge = null; F.halt = false; if (F.order) F.order.bestT = S.t; } } } } }
     }
+  }
+  // corps engineers (sc.engRepair, off by default): once an hour, an engineer battalion of a computer-run formation goes to a blown bridge on ground its
+  // side holds, with no enemy within clearKm, and rejoins when the bridge is open or the enemy comes back. A bridge the enemy wired and blew is repaired only
+  // by the other side. France 1944 batch blow-log (30 November): 77 of 106 blown bridges were never repaired, because a formation sends its engineers only
+  // when its own route runs over the gap. km and clearKm are game settings
+  function engRepair() {
+    const R = sc.engRepair.km || 40, clear = sc.engRepair.clearKm || 2;
+    for (const u of S.subs) if (u.engJob) { const b = u.engJob; let bad = b.intact || b.gone || u.dead || !u.active;
+      if (!bad) for (const e of S.subs) if (e.active && !e.dead && e.s !== u.s && e.cls !== 'hq' && Math.hypot(e.x - b.x, e.y - b.y) < clear * .75) { bad = true; break; }
+      if (bad) { u.engJob = null; b.engBy = null; if (u.det) { u.det = null; u.slot = null; u.goal = null; u.path = null; } } }
+    for (const b of map.bridges) { if (b.gone || b.intact || b.engBy) continue;
+      let nA = 1e9, nS = -1; for (const e of S.subs) if (e.active && !e.dead && e.cls !== 'hq' && e.mv !== 'ship') { const d = Math.hypot(e.x - b.x, e.y - b.y); if (d < nA) { nA = d; nS = e.s; } }
+      if (nS < 0 || nA > 6 || (b.rolled && nS === b.own)) continue;   // the nearest unit within 6 km decides which side holds the crossing
+      let enemy = false; for (const e of S.subs) if (e.active && !e.dead && e.s !== nS && e.cls !== 'hq' && Math.hypot(e.x - b.x, e.y - b.y) < clear) { enemy = true; break; } if (enemy) continue;
+      let best = null, bd = R; for (const u of S.subs) { if (u.s !== nS || u.cls !== 'eng' || !u.active || u.dead || u.det || u.fm || u.engJob || u.state === 'retreat') continue; const F = u.f;
+        if (!F || F.dead || !F.active || !aiF(F) || (F.bridge && !F.bridge.intact)) continue; const d = Math.hypot(u.x - b.x, u.y - b.y); if (d < bd) { bd = d; best = u; } }
+      if (!best) continue; const cl = map.comp(best.mvi), p = map.snap(best.mvi, b.x, b.y, 2, false, cl[map.idx(best.x, best.y)]); if (!p || Math.hypot(p[0] - b.x, p[1] - b.y) > 1.6) continue;   // a bridge's nearest open cell can sit 1.4 km from its centre (the Douve causeway at Carentan); an engineer on the job works from 1.7 km
+      best.engJob = b; b.engBy = best; best.det = { x: p[0], y: p[1] }; best.slot = null; best.goal = [p[0], p[1]]; best.needPath = true; best.noPath = false; best.path = null;
+      if (S.dlog) S.dlog({ src: 'engineer', s: best.s, kind: 'event', act: 'repair', f: best.f.n, tgt: b.name });
+      say(best.f, best.n + ' goes forward to repair the ' + b.name + '.', 1, b.x, b.y); }
   }
   function vpTick() {
     for (const v of S.vp) { let a = false, b = false, ha = false, hb = false, hold = false; for (const u of S.subs) if (u.active && !u.dead && u.coh > .3 && u.mv !== 'ship') { const d = Math.hypot(u.x - v.x, u.y - v.y); if (v.cells ? d < v.cellR && (d < S.urban.centreKm || v.cells.has(map.idx(u.x, u.y))) : d < 1.2) {   /* a town with a built-up area: troops in the town (urban module) */ if (u.cls === 'hq') { if (u.s === 0) ha = true; else hb = true; } else if (u.s === 0) a = true; else b = true; } else if (!v.cells && d < v.capR && u.s === v.own && u.cls !== 'hq') hold = true; } if ((a && hb) || (b && ha)) { v.capN = 0; continue; } if (a === b) v.capN = 0; else { const o = a ? 0 : 1; if (o === v.own || hold) v.capN = 0; else if ((v.capN = (v.capN || 0) + 1) >= 3) { v.capN = 0; if (!v.first) { v.first = [null, null]; v.lost = [null, null]; v.chg = []; } v.chg.push([S.t / 60, o]); if (v.first[o] == null) v.first[o] = S.t / 60; if ((v.own === 0 || v.own === 1) && v.lost[v.own] == null) v.lost[v.own] = S.t / 60; v.own = o; disc(v.x, v.y, 1, c => { OW.a[c] = o; }); for (const u of S.subs) if (u.s === o && u.active && !u.dead && Math.hypot(u.x - v.x, u.y - v.y) < 3) u.mor = Math.min(1, u.mor + .05); say(-1, v.n + ' taken by ' + (sc.labels || ['Allied', 'Axis'])[o] + ' forces.', 2, v.x, v.y); } } }
@@ -1277,7 +1297,7 @@ function createSim(sc, player, seed, opt) {
     _t = performance.now(); for (const F of S.forms) if (S.t >= F.nextT) { F.nextT += 5; cmdTick(F); } _T('cmdTick', _t);
     _t = performance.now(); if (S.t >= tSup) { tSup += sc.supplyMin || 10; supplyTick(); } _T('supply', _t);
     _t = performance.now(); if (S.t >= tAir) { tAir += 5; if (war) airTick(); } _T('air', _t);
-    _t = performance.now(); if (S.t >= tBr) { tBr += 5; bridgeTick(); xingTick(); laneTick(); } _T('bridge', _t);
+    _t = performance.now(); if (S.t >= tBr) { tBr += 5; bridgeTick(); if (sc.engRepair && S.t >= (S.engRepT || 0)) { S.engRepT = S.t + 60; engRepair(); } xingTick(); laneTick(); } _T('bridge', _t);
     if (Math.floor(S.t / 60) !== Math.floor((S.t - dt) / 60)) S.lossH.push([Math.round(S.t / 60), S.losses[0], S.losses[1]]);   // hourly record for the end-screen timeline
     _t = performance.now(); if (S.t >= tVp) { tVp += 10; vpTick(); ownTick(Math.floor(S.t / 60) !== Math.floor((S.t - 10) / 60)); } _T('own', _t);
     _t = performance.now(); if (S.t >= tAi) { tAi += 30; aiTick(); } _T('ai', _t);

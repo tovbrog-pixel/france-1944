@@ -2,6 +2,14 @@
 
 Tov Binyamin Brog
 
+## 30 November 2026: corps engineers repair blown bridges (setting `engRepair`, asked for by France 1944)
+
+- **Rule (sim.js, `engRepair`, off unless a scenario sets it):** once an hour, an engineer battalion of a computer-run formation goes to a blown bridge on ground its side holds, with no enemy within `clearKm` (2 km), and from no more than `km` away (40 km). It works from up to 1.7 km of the bridge, since a bridge's nearest open cell can sit 1.4 km from its centre (the Douve causeway at Carentan). It rejoins its formation when the bridge opens, or when the enemy comes within 1.5 km. The side whose unit is nearest within 6 km holds the crossing; a bridge the enemy wired and blew is repaired only by the other side. Each dispatch writes an `engineer` record to the decision log.
+- **Why:** France 1944's batch blow-log (30 November) wired 11 bridges. 106 were blown across 20 games and 77 were never rebuilt, because a formation sends its engineers only when its own route runs over the gap, and the Carentan causeway's open cells lay outside the 1.2 km repair reach. With the rule, Overlord seed 101 had the causeway blown on 6 June at hour 12 and open again at 09:36 on 7 June.
+- **Settings:** 40 km, 2 km and 1.7 km are game settings (inference).
+
+**Checks.** France 1944's regression suite matches its baseline on all nine scenarios; command tests pass; Exercise Cumberland on seed 79: Blue 50, Red 30, Carthage at hour 8. Sarn Corridor: regression fingerprints identical to the engine before this change; corridor scenario, 200 hours, seed 12345, identical result file. The rule is off unless a scenario sets it.
+
 ## 29 November 2026 (third): ships stay at sea; theater plan entries that match nothing are reported (audit findings 1 and 2)
 
 - **Ships stay at sea (`S.keepShipsAtSea`, sim.js):** before a formation leaves the map by road or rail (transport.js), by airborne lift or for refit (air.js), each pool ship it holds passes to the nearest other formation of its side on the map. Before this, a battleship attached to an airborne division went off the map with it and came back on land: Overlord seed 101, USS Texas and Arkansas on bocage from hour 324; seed 105, HMS Ajax and HMS Belfast from hour 411.
