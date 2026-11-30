@@ -14,4 +14,8 @@ let md = '# AI-vs-AI batch, ' + runs.length + ' runs of ' + (runs[0] ? runs[0].h
 md += '| Objective | Historical | Runs holding it at the end | Median date held from | Days early (+) or late (-) | Earliest | Latest |\n| --- | --- | --- | --- | --- | --- | --- |\n';
 for (const r of rows) md += '| ' + [r.n, r.h, r.taken + ' of ' + runs.length, r.med, r.early == null ? '-' : (r.early > 0 ? '+' : '') + r.early, r.min, r.max].join(' | ') + ' |\n';
 md += '\nMedian losses in battalion-equivalents: Allied ' + Math.round(lossMed[0] || 0) + ', German ' + Math.round(lossMed[1] || 0) + '.\n\nHistorical dates are general history, to verify against Blumenson and Ellis.\n';
+const BN = {}; for (const r of runs) for (const q of r.bridges || []) { const e = BN[q.n] || (BN[q.n] = { rolled: 0, blown: 0, rep: [], when: [] }); if (q.rolled != null) { e.rolled++; e.when.push(q.rolled); } if (q.blown != null) { e.blown++; if (q.repaired != null) e.rep.push(q.repaired - q.blown); } }
+if (Object.keys(BN).length) { const hd = h => { const d = new Date(Date.parse('1944-06-06T00:00Z') + h * 3.6e6); return d.toISOString().slice(5, 10); };
+  md += '\n| Wired bridge | Runs reached | Blown | Median date reached | Repaired | Median repair hours |\n| --- | --- | --- | --- | --- | --- |\n';
+  for (const [n, e] of Object.entries(BN)) md += '| ' + [n, e.rolled + ' of ' + runs.length, e.blown, e.when.length ? hd(med(e.when)) : '-', e.rep.length, e.rep.length ? Math.round(med(e.rep)) : '-'].join(' | ') + ' |\n'; }
 if (out) fs.writeFileSync(out, md); console.log(md);
